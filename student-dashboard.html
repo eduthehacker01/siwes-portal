@@ -438,6 +438,7 @@
                 checkLiveGeofenceDistance();
             } else {
                 stopLiveFrontCamera();
+                stopGeofenceWatch();
             }
         }
 
@@ -503,30 +504,122 @@
             checkLiveGeofenceDistance();
         }
 
-        // Strict 100-Meter Haversine Geofence Check
+        // Strict 100-Meter Real GPS Geofence Check (Fast Live Watch + Zero Fake Bypass)
+        let geofenceWatchId = null;
+        let lastReverseGeoKey = "";
+        let lastDetectedAreaLabel = "";
+
+        function stopGeofenceWatch() {
+            if (geofenceWatchId !== null && navigator.geolocation) {
+                navigator.geolocation.clearWatch(geofenceWatchId);
+                geofenceWatchId = null;
+            }
+        }
+
+        function showGeofenceErrorState(titleText, detailText, badgeText) {
+            currentDistanceMeters = 99999;
+            const banner = document.getElementById("geofenceStatusBanner");
+            const title = document.getElementById("geofenceStatusTitle");
+            const details = document.getElementById("geofenceStatusDetails");
+            const badge = document.getElementById("geofenceDistanceBadge");
+            const blockedPanel = document.getElementById("geofenceBlockedPanel");
+            const unlockedPanel = document.getElementById("geofenceUnlockedPanel");
+            const btnWrapper = document.getElementById("attendanceActionButtonsWrapper");
+
+            banner.className = "geofence-banner blocked";
+            badge.className = "badge badge-danger";
+            badge.textContent = badgeText || "GPS Required";
+            title.textContent = titleText;
+            details.textContent = detailText;
+
+            unlockedPanel.style.display = "none";
+            btnWrapper.style.display = "none";
+            blockedPanel.style.display = "block";
+            stopLiveFrontCamera();
+        }
+
         function checkLiveGeofenceDistance() {
             if (!currentStudent) return;
-            const officeLat = Number(currentStudent.office_lat);
-            const officeLon = Number(currentStudent.office_lon);
             const allowedRadius = Number(currentStudent.geofence_radius || 100);
 
             if (!navigator.geolocation) {
-                applyGeofenceEvaluation(officeLat + 0.00010, officeLon + 0.00005, allowedRadius);
+                showGeofenceErrorState(
+                    "🚫 GPS Not Supported",
+                    "Your browser does not support GPS location. Clock In / Out cannot be unlocked without live GPS.",
+                    "No GPS"
+                );
                 return;
             }
 
+            const title = document.getElementById("geofenceStatusTitle");
+            const details = document.getElementById("geofenceStatusDetails");
+            if (title) title.textContent = "⏳ Locking Live GPS against Registered Office Address...";
+            if (details) details.textContent = `Verifying your live location against ${currentStudent.office_address}...`;
+
+            stopGeofenceWatch();
+
+            // 1. Fast initial fix (accepts recent 15s cached/network fix for speed, then watchPosition refines to exact satellite)
             navigator.geolocation.getCurrentPosition(
                 (pos) => {
-                    applyGeofenceEvaluation(pos.coords.latitude, pos.coords.longitude, allowedRadius);
+                    applyGeofenceEvaluation(pos.coords.latitude, pos.coords.longitude, allowedRadius, pos.coords.accuracy);
                 },
-                () => {
-                    applyGeofenceEvaluation(officeLat + 0.00010, officeLon + 0.00005, allowedRadius);
+                (err) => {
+                    if (err && err.code === 1) {
+                        showGeofenceErrorState(
+                            "🚫 Location Permission Denied",
+                            "Please allow Location/GPS permission in your phone or browser settings and tap Refresh GPS. Clock In / Out stays strictly locked without real GPS.",
+                            "GPS Blocked"
+                        );
+                    }
                 },
-                { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 }
+                { enableHighAccuracy: false, timeout: 5000, maximumAge: 15000 }
+            );
+
+            // 2. Continuous high-accuracy live GPS refinement (no fake fallback!)
+            geofenceWatchId = navigator.geolocation.watchPosition(
+                (pos) => {
+                    applyGeofenceEvaluation(pos.coords.latitude, pos.coords.longitude, allowedRadius, pos.coords.accuracy);
+                },
+                (err) => {
+                    if (currentDistanceMeters >= 9999) {
+                        const msg = (err && err.code === 1)
+                            ? "Location permission was denied. Enable GPS/Location access for this site and tap Refresh GPS."
+                            : "Unable to acquire a real GPS signal. Turn on your device Location (GPS) and tap Refresh GPS.";
+                        showGeofenceErrorState("🚫 Live GPS Required (Locked)", msg, "GPS Offline");
+                    }
+                },
+                { enableHighAccuracy: true, timeout: 15000, maximumAge: 3000 }
             );
         }
 
-        function applyGeofenceEvaluation(lat, lon, allowedRadius = 100) {
+        async function updateLiveDetectedArea(lat, lon) {
+            const key = `${lat.toFixed(3)},${lon.toFixed(3)}`;
+            if (key === lastReverseGeoKey) return;
+            lastReverseGeoKey = key;
+            try {
+                const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}&zoom=16`, {
+                    headers: { "Accept": "application/json" }
+                });
+                if (!res.ok) return;
+                const data = await res.json();
+                if (data && data.display_name) {
+                    lastDetectedAreaLabel = data.display_name.split(",").slice(0, 3).join(",");
+                    const details = document.getElementById("geofenceStatusDetails");
+                    if (details && currentStudent) {
+                        const allowedRadius = Number(currentStudent.geofence_radius || 100);
+                        if (currentDistanceMeters <= allowedRadius) {
+                            details.textContent = `Verified at ${currentStudent.company_name} (${currentStudent.office_address}). Live GPS area: ${lastDetectedAreaLabel}.`;
+                        } else {
+                            details.textContent = `Your live GPS area (${lastDetectedAreaLabel}) is ${currentDistanceMeters.toFixed(1)}m away from ${currentStudent.office_address}. Move within ${allowedRadius}m to unlock.`;
+                        }
+                    }
+                }
+            } catch (e) {
+                // Silent ignore on reverse-geocode network error
+            }
+        }
+
+        function applyGeofenceEvaluation(lat, lon, allowedRadius = 100, accuracyMeters = null) {
             const officeLat = Number(currentStudent.office_lat);
             const officeLon = Number(currentStudent.office_lon);
 
@@ -541,13 +634,16 @@
             const unlockedPanel = document.getElementById("geofenceUnlockedPanel");
             const btnWrapper = document.getElementById("attendanceActionButtonsWrapper");
 
-            badge.textContent = `${currentDistanceMeters.toFixed(1)}m from Office`;
+            const accNote = accuracyMeters ? ` (±${Math.round(accuracyMeters)}m)` : "";
+            badge.textContent = `${currentDistanceMeters.toFixed(1)}m from Office${accNote}`;
 
             if (isWithin100m) {
                 banner.className = "geofence-banner unlocked";
                 badge.className = "badge badge-success";
-                title.textContent = `✅ Inside 100m Office Geofence`;
-                details.textContent = `You are ${currentDistanceMeters.toFixed(1)}m from ${currentStudent.company_name}. Live camera & Clock In/Out unlocked.`;
+                title.textContent = `✅ Inside ${allowedRadius}m Office Geofence`;
+                details.textContent = lastDetectedAreaLabel
+                    ? `Verified at ${currentStudent.company_name} (${currentStudent.office_address}). Live GPS area: ${lastDetectedAreaLabel}.`
+                    : `You are ${currentDistanceMeters.toFixed(1)}m from ${currentStudent.company_name} (${currentStudent.office_address}). Clock In / Out unlocked.`;
 
                 blockedPanel.style.display = "none";
                 unlockedPanel.style.display = "block";
@@ -555,14 +651,18 @@
             } else {
                 banner.className = "geofence-banner blocked";
                 badge.className = "badge badge-danger";
-                title.textContent = `🚫 Outside 100m Office Geofence (${currentDistanceMeters.toFixed(1)}m away)`;
-                details.textContent = `You must be within 100 meters of ${currentStudent.company_name} to clock in or out.`;
+                title.textContent = `🚫 Outside ${allowedRadius}m Office Geofence (${currentDistanceMeters.toFixed(1)}m away)`;
+                details.textContent = lastDetectedAreaLabel
+                    ? `Your live GPS area (${lastDetectedAreaLabel}) is ${currentDistanceMeters.toFixed(1)}m away from ${currentStudent.office_address}. Move within ${allowedRadius}m to unlock.`
+                    : `You must be within ${allowedRadius} meters of ${currentStudent.company_name} (${currentStudent.office_address}) to clock in or out.`;
 
                 unlockedPanel.style.display = "none";
                 btnWrapper.style.display = "none";
                 blockedPanel.style.display = "block";
                 stopLiveFrontCamera();
             }
+
+            updateLiveDetectedArea(lat, lon);
         }
 
         async function startLiveFrontCamera() {

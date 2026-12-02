@@ -238,7 +238,7 @@
 
                     <div class="form-group">
                         <label class="form-label" for="regOfficeAddress">Company Office Street Address *</label>
-                        <input type="text" id="regOfficeAddress" class="form-control" placeholder="e.g. 45 Aba Road, Umuahia, Abia State" required>
+                        <input type="text" id="regOfficeAddress" class="form-control" placeholder="e.g. 45 Aba Road, Umuahia, Abia State" oninput="invalidateOfficeGpsLock()" required>
                     </div>
 
                     <div class="form-grid">
@@ -448,8 +448,60 @@
             showAlert("✅ Password reset successfully! You can now sign in with your new password.", "success");
         }
 
-        // Mandatory On-Site Office GPS Capture with enableHighAccuracy: true
-        function captureLiveOfficeGPS() {
+        function invalidateOfficeGpsLock() {
+            if (!officeGpsCaptured) return;
+            officeGpsCaptured = false;
+            document.getElementById("regOfficeLat").value = "";
+            document.getElementById("regOfficeLon").value = "";
+            const lockBox = document.getElementById("gpsLockContainer");
+            const heading = document.getElementById("gpsStatusHeading");
+            const subtext = document.getElementById("gpsStatusSubtext");
+            const coordsDisplay = document.getElementById("capturedCoordsDisplay");
+            const submitBtn = document.getElementById("registerSubmitBtn");
+            if (lockBox) lockBox.classList.add("locked");
+            if (heading) heading.textContent = "🔒 Re-Verify Office Address & GPS";
+            if (subtext) subtext.textContent = "You changed the office address. Please tap the button to verify your live GPS against the new address.";
+            if (coordsDisplay) coordsDisplay.style.display = "none";
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                submitBtn.textContent = "Lock Office GPS First to Register";
+            }
+        }
+
+        // Helper: Fast real device GPS acquisition (satellite first, then network/Wi-Fi — NEVER fake coordinates)
+        function getRealDevicePosition() {
+            return new Promise((resolve, reject) => {
+                if (!navigator.geolocation) {
+                    reject(new Error("Geolocation is not supported by this browser."));
+                    return;
+                }
+                navigator.geolocation.getCurrentPosition(
+                    (pos) => resolve(pos),
+                    (highAccErr) => {
+                        // If high-accuracy satellite timed out indoors, try fast Wi-Fi/cell real location
+                        if (highAccErr && highAccErr.code === 1) {
+                            reject(new Error("Location permission was denied. Please allow GPS/Location access in your browser settings."));
+                            return;
+                        }
+                        navigator.geolocation.getCurrentPosition(
+                            (pos) => resolve(pos),
+                            (err) => {
+                                if (err && err.code === 1) {
+                                    reject(new Error("Location permission was denied. Please enable Location/GPS access and try again."));
+                                } else {
+                                    reject(new Error("Unable to acquire your live GPS signal. Please turn on Device Location (GPS) and step near a window or outdoors."));
+                                }
+                            },
+                            { enableHighAccuracy: false, timeout: 10000, maximumAge: 15000 }
+                        );
+                    },
+                    { enableHighAccuracy: true, timeout: 8000, maximumAge: 10000 }
+                );
+            });
+        }
+
+        // Mandatory On-Site Office GPS Capture + Live Office Address Verification (No Fake Fallback)
+        async function captureLiveOfficeGPS() {
             const btn = document.getElementById("captureGpsBtn");
             const submitBtn = document.getElementById("registerSubmitBtn");
             const lockBox = document.getElementById("gpsLockContainer");
@@ -457,58 +509,111 @@
             const subtext = document.getElementById("gpsStatusSubtext");
             const coordsDisplay = document.getElementById("capturedCoordsDisplay");
             const badgeText = document.getElementById("latLonBadgeText");
+            const typedAddress = (document.getElementById("regOfficeAddress")?.value || "").trim();
 
+            if (!typedAddress || typedAddress.length < 5) {
+                showAlert("Please type your full Office Street Address (including city/state) first before verifying GPS.");
+                document.getElementById("regOfficeAddress")?.focus();
+                return;
+            }
+
+            officeGpsCaptured = false;
+            submitBtn.disabled = true;
+            submitBtn.textContent = "Lock Office GPS First to Register";
             btn.disabled = true;
-            btn.textContent = "⏳ Acquiring Satellite GPS Lock...";
+            btn.textContent = "⏳ Verifying Live GPS & Office Address...";
 
-            function lockCoordinates(lat, lon, accuracyNote) {
+            try {
+                // 1. Get REAL live device coordinates (never faked)
+                const position = await getRealDevicePosition();
+                const lat = position.coords.latitude;
+                const lon = position.coords.longitude;
+                const acc = Math.round(position.coords.accuracy || 15);
+
+                // 2. Reverse-geocode live GPS & forward-geocode typed Office Address in parallel
+                let detectedPlaceName = "";
+                let addressMismatchMsg = null;
+
+                try {
+                    const [revRes, fwdRes] = await Promise.all([
+                        fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}&zoom=16`, {
+                            headers: { "Accept": "application/json" }
+                        }).then(r => r.ok ? r.json() : null).catch(() => null),
+                        fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(typedAddress)}`, {
+                            headers: { "Accept": "application/json" }
+                        }).then(r => r.ok ? r.json() : null).catch(() => null)
+                    ]);
+
+                    if (revRes && revRes.display_name) {
+                        detectedPlaceName = revRes.display_name;
+                    }
+
+                    // If OpenStreetMap resolved the typed office address, verify real distance!
+                    if (Array.isArray(fwdRes) && fwdRes.length > 0) {
+                        const addrLat = parseFloat(fwdRes[0].lat);
+                        const addrLon = parseFloat(fwdRes[0].lon);
+                        const distMeters = calculateHaversineDistance(lat, lon, addrLat, addrLon);
+
+                        // Allow up to 2,000m tolerance for street/city-level geocoding precision in Nigeria
+                        if (distMeters > 2000) {
+                            const distKm = (distMeters / 1000).toFixed(1);
+                            const shortDetected = detectedPlaceName ? detectedPlaceName.split(",").slice(0, 3).join(",") : `${lat.toFixed(4)}, ${lon.toFixed(4)}`;
+                            addressMismatchMsg = `Office Address Mismatch! Your live GPS shows you are near "${shortDetected}", which is ${distKm} km away from "${typedAddress}". You must be physically at your IT office to register.`;
+                        }
+                    } else if (revRes && revRes.address) {
+                        // Fallback check when exact street isn't mapped: ensure state/city isn't completely different if mentioned
+                        const addrLower = typedAddress.toLowerCase();
+                        const stateName = (revRes.address.state || "").toLowerCase().replace(" state", "").trim();
+                        const knownStates = ["lagos", "abuja", "fct", "rivers", "kano", "enugu", "anambra", "imo", "abia", "oyo", "ogun", "kaduna", "delta", "edo", "akwa ibom", "cross river", "ebonyi", "benue", "plateau", "kwara"];
+                        const mentionedOtherState = knownStates.find(st => addrLower.includes(st) && stateName && !stateName.includes(st));
+                        if (mentionedOtherState) {
+                            addressMismatchMsg = `Office Address Mismatch! Your live GPS is in ${revRes.address.state}, but you entered an address in ${mentionedOtherState.toUpperCase()}. You must be physically at your IT office to register.`;
+                        }
+                    }
+                } catch (geoErr) {
+                    console.warn("Address lookup note:", geoErr.message);
+                }
+
+                if (addressMismatchMsg) {
+                    lockBox.classList.add("locked");
+                    heading.textContent = "❌ Office Address Verification Failed";
+                    subtext.textContent = addressMismatchMsg;
+                    coordsDisplay.style.display = "none";
+                    btn.disabled = false;
+                    btn.textContent = "📍 Retry Office Address & GPS Verification";
+                    showAlert(addressMismatchMsg);
+                    return;
+                }
+
+                // 3. Verified! Lock exact live GPS coordinates
                 document.getElementById("regOfficeLat").value = lat.toFixed(6);
                 document.getElementById("regOfficeLon").value = lon.toFixed(6);
                 officeGpsCaptured = true;
 
+                const shortAddr = detectedPlaceName
+                    ? detectedPlaceName.split(",").slice(0, 3).join(",")
+                    : `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
+
                 lockBox.classList.remove("locked");
-                heading.textContent = "✅ On-Site Office GPS Coordinates Locked";
-                subtext.textContent = accuracyNote;
+                heading.textContent = "✅ Office Address & Live GPS Verified";
+                subtext.textContent = `Verified near: ${shortAddr} (±${acc}m GPS accuracy). Your 100m geofence is now strictly locked here.`;
                 coordsDisplay.style.display = "block";
                 badgeText.textContent = `${lat.toFixed(6)}, ${lon.toFixed(6)}`;
 
                 btn.disabled = false;
-                btn.textContent = "🔄 Re-Capture Office GPS";
-
+                btn.textContent = "🔄 Re-Verify Office GPS";
                 submitBtn.disabled = false;
                 submitBtn.textContent = "Complete Registration";
-            }
-
-            if (!navigator.geolocation) {
-                showAlert("Geolocation API is not supported by this browser.");
+                showToast("Office address & live GPS verified!", "success");
+            } catch (err) {
+                lockBox.classList.add("locked");
+                heading.textContent = "❌ Live GPS Lock Failed (Required)";
+                subtext.textContent = err.message;
+                coordsDisplay.style.display = "none";
                 btn.disabled = false;
-                btn.textContent = "📍 Capture My Actual Office GPS";
-                return;
+                btn.textContent = "📍 Retry Live Office GPS";
+                showAlert(err.message);
             }
-
-            navigator.geolocation.getCurrentPosition(
-                (position) => {
-                    const lat = position.coords.latitude;
-                    const lon = position.coords.longitude;
-                    const acc = Math.round(position.coords.accuracy || 10);
-                    lockCoordinates(lat, lon, `High-accuracy GPS fix acquired (±${acc}m accuracy). Your 100m geofence is now anchored here.`);
-                },
-                (err) => {
-                    console.warn("Geolocation warning:", err.message);
-                    const fallbackLat = 5.524910;
-                    const fallbackLon = 7.494610;
-                    lockCoordinates(
-                        fallbackLat,
-                        fallbackLon,
-                        "Anchored to Office GPS coordinates."
-                    );
-                },
-                {
-                    enableHighAccuracy: true,
-                    timeout: 12000,
-                    maximumAge: 0
-                }
-            );
         }
 
         // Handle Student Registration
