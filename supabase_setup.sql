@@ -56,6 +56,7 @@ CREATE TABLE public.daily_logs (
     work_description TEXT NOT NULL,
     tools_used TEXT NOT NULL,
     hours_worked NUMERIC(4,1) NOT NULL DEFAULT 8,
+    evidence_photo_url TEXT,
     status TEXT NOT NULL DEFAULT 'Pending' CHECK (status IN ('Pending', 'Verified', 'Approved', 'Rejected')),
     supervisor_feedback TEXT DEFAULT '',
     created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
@@ -67,6 +68,7 @@ CREATE TABLE public.weekly_reports (
     matric_number TEXT NOT NULL REFERENCES public.students(matric_number) ON DELETE CASCADE,
     week_number INTEGER NOT NULL CHECK (week_number BETWEEN 1 AND 24),
     summary TEXT NOT NULL,
+    supervisor_logbook_photo_url TEXT,
     status TEXT NOT NULL DEFAULT 'Submitted' CHECK (status IN ('Pending', 'Submitted', 'Verified', 'Approved')),
     created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL,
     UNIQUE(matric_number, week_number)

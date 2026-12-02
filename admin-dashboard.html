@@ -692,6 +692,7 @@
                                 <th>Work Description</th>
                                 <th>Tools Used</th>
                                 <th>Hours</th>
+                                <th>Work Proof</th>
                                 <th>Status</th>
                                 <th>Review</th>
                             </tr>
@@ -728,6 +729,7 @@
                                 <th>Week</th>
                                 <th>Student</th>
                                 <th>Weekly Progress Summary</th>
+                                <th>Supervisor Logbook Photo</th>
                                 <th>Status</th>
                                 <th>Review</th>
                             </tr>
@@ -1021,13 +1023,17 @@
             tbody.innerHTML = "";
 
             if (filtered.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:2rem; color:var(--text-muted);">No daily logbook entries found.</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; padding:2rem; color:var(--text-muted);">No daily logbook entries found.</td></tr>`;
                 return;
             }
 
             filtered.forEach(l => {
                 const name = findStudentName(l.matric_number, students);
+                const safeName = name.replace(/'/g, "\\'");
                 const isVer = l.status === "Verified" || l.status === "Approved";
+                const proofCell = l.evidence_photo_url
+                    ? `<img src="${l.evidence_photo_url}" class="selfie-mini" title="Inspect Daily Work Proof" onclick="viewSelfieModal('${l.evidence_photo_url}', 'Daily Work Proof — ${safeName}', '${l.matric_number} | ${l.log_date} (${l.hours_worked} hrs)')">`
+                    : `<span style="font-size:0.75rem; color:var(--text-muted);">No photo</span>`;
                 const tr = document.createElement("tr");
                 tr.innerHTML = `
                     <td style="white-space:nowrap;"><strong>${l.log_date}</strong></td>
@@ -1035,9 +1041,10 @@
                         <strong>${name}</strong>
                         <div style="font-size:0.74rem; font-family:monospace; color:var(--text-muted);">${l.matric_number}</div>
                     </td>
-                    <td style="max-width:340px;">${l.work_description}</td>
+                    <td style="max-width:320px;">${l.work_description}</td>
                     <td style="color:var(--green-primary); font-weight:500;">${l.tools_used}</td>
                     <td>${l.hours_worked} hrs</td>
+                    <td>${proofCell}</td>
                     <td><span class="status-pill ${isVer ? 'pill-green' : 'pill-amber'}">${isVer ? 'Verified' : 'Pending'}</span></td>
                     <td>
                         ${isVer
@@ -1070,13 +1077,17 @@
             tbody.innerHTML = "";
 
             if (filtered.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; padding:2rem; color:var(--text-muted);">No weekly progress reports found.</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; padding:2rem; color:var(--text-muted);">No weekly progress reports found.</td></tr>`;
                 return;
             }
 
             filtered.forEach(w => {
                 const name = findStudentName(w.matric_number, students);
+                const safeName = name.replace(/'/g, "\\'");
                 const isVer = w.status === "Verified" || w.status === "Approved";
+                const logbookCell = w.supervisor_logbook_photo_url
+                    ? `<img src="${w.supervisor_logbook_photo_url}" class="selfie-mini" title="Inspect Supervisor Logbook Comment" onclick="viewSelfieModal('${w.supervisor_logbook_photo_url}', 'Week ${w.week_number} Supervisor Logbook — ${safeName}', '${w.matric_number} | Industrial Supervisor Signed Comment')">`
+                    : `<span style="font-size:0.75rem; color:var(--text-muted);">No photo</span>`;
                 const tr = document.createElement("tr");
                 tr.innerHTML = `
                     <td style="white-space:nowrap;"><strong>Week ${w.week_number}</strong></td>
@@ -1084,7 +1095,8 @@
                         <strong>${name}</strong>
                         <div style="font-size:0.74rem; font-family:monospace; color:var(--text-muted);">${w.matric_number}</div>
                     </td>
-                    <td style="max-width:460px;">${w.summary}</td>
+                    <td style="max-width:420px;">${w.summary}</td>
+                    <td>${logbookCell}</td>
                     <td><span class="status-pill ${isVer ? 'pill-green' : 'pill-amber'}">${isVer ? 'Verified' : 'Pending'}</span></td>
                     <td>
                         ${isVer

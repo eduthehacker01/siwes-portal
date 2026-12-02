@@ -299,6 +299,31 @@ async function uploadSelfieToSupabase(dataUrl, matricNumber, type = "clock_in") 
     }
 }
 
+async function uploadEvidencePhotoToSupabase(dataUrl, matricNumber, folder = "daily_evidence") {
+    if (!supabaseClient) return dataUrl;
+
+    try {
+        const res = await fetch(dataUrl);
+        const blob = await res.blob();
+        const safeMatric = matricNumber.replace(/\//g, "_");
+        const fileName = `${safeMatric}/${folder}_${Date.now()}.jpg`;
+
+        const { error: uploadError } = await supabaseClient.storage
+            .from(MOUAU_CONFIG.STORAGE_BUCKET)
+            .upload(fileName, blob, { contentType: "image/jpeg", upsert: true });
+
+        if (uploadError) return dataUrl;
+
+        const { data: publicUrlData } = supabaseClient.storage
+            .from(MOUAU_CONFIG.STORAGE_BUCKET)
+            .getPublicUrl(fileName);
+
+        return (publicUrlData && publicUrlData.publicUrl) ? publicUrlData.publicUrl : dataUrl;
+    } catch (err) {
+        return dataUrl;
+    }
+}
+
 // ============================================================================
 // PROFESSIONAL UI UTILITIES (TOASTS, PASSWORD TOGGLE, MAPS LINK & FAVICON)
 // ============================================================================

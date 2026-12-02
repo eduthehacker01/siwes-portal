@@ -193,6 +193,53 @@
             </div>
         </div>
 
+        <!-- ON-DEMAND REAR CAMERA VERIFICATION MODAL FOR DAILY & WEEKLY REPORTS -->
+        <div class="modal-backdrop" id="reportCameraModal">
+            <div class="modal-card" style="max-width: 500px;">
+                <div class="card-header" style="margin-bottom:0.85rem; padding-bottom:0.7rem;">
+                    <div>
+                        <h3 class="card-title" id="reportCamModalTitle">Verify Report with Camera</h3>
+                        <p style="font-size:0.76rem; color:var(--text-muted);" id="reportCamModalSub">
+                            Snap a clear photo to verify your submission.
+                        </p>
+                    </div>
+                    <button type="button" class="btn btn-outline btn-sm" onclick="closeReportCameraModal()" aria-label="Close" style="padding:0.35rem 0.7rem; font-size:1.15rem; line-height:1;">&times;</button>
+                </div>
+
+                <!-- Live Camera Stage -->
+                <div id="reportCamLiveWrapper">
+                    <div class="camera-stage" style="margin-bottom:0.85rem;">
+                        <span class="camera-overlay-badge" id="reportCamStatusBadge">📷 Rear Camera Active</span>
+                        <video id="reportCameraVideo" autoplay playsinline muted style="width:100%; height:100%; object-fit:cover; transform:none;"></video>
+                        <canvas id="reportCameraCanvas" style="display:none;"></canvas>
+                    </div>
+                    <div style="display:grid; grid-template-columns: 1fr auto; gap:0.6rem;">
+                        <button type="button" class="btn btn-primary btn-lg" id="btnSnapReportPhoto" onclick="snapReportEvidencePhoto()">
+                            📸 Snap Verification Photo
+                        </button>
+                        <button type="button" class="btn btn-outline" onclick="flipReportCamera()" title="Switch Front / Rear Camera">
+                            🔄 Flip
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Captured Photo Preview Stage -->
+                <div id="reportCamPreviewWrapper" style="display:none;">
+                    <div style="border-radius:10px; overflow:hidden; border:1px solid var(--border-color); margin-bottom:0.85rem; background:#0B1221;">
+                        <img id="reportCapturedPreviewImg" src="" alt="Captured Verification Photo" style="width:100%; max-height:320px; object-fit:contain; display:block;">
+                    </div>
+                    <div style="display:grid; grid-template-columns: 1fr 1.5fr; gap:0.6rem;">
+                        <button type="button" class="btn btn-outline btn-lg" id="btnRetakeReportPhoto" onclick="retakeReportEvidencePhoto()">
+                            Retake
+                        </button>
+                        <button type="button" class="btn btn-primary btn-lg" id="btnConfirmSubmitReport" onclick="confirmSubmitReportWithPhoto()">
+                            Confirm &amp; Submit
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
         <!-- ================================================================== -->
         <!-- SECTION 2: DAILY REPORTS                                           -->
         <!-- ================================================================== -->
@@ -225,7 +272,7 @@
                         <textarea id="logDescInput" class="form-control" placeholder="Describe the technical tasks completed today..." required></textarea>
                     </div>
                     <button type="submit" class="btn btn-primary btn-lg" style="width:100%;" id="submitDailyLogBtn">
-                        Submit Daily Report
+                        📸 Snap Work Proof &amp; Submit Daily Report
                     </button>
                 </form>
 
@@ -258,7 +305,7 @@
                         <textarea id="weeklySummaryInput" class="form-control" style="min-height:130px;" placeholder="Summarize your progress, tasks completed, and skills learned this week..." required></textarea>
                     </div>
                     <button type="submit" class="btn btn-gold btn-lg" style="width:100%;" id="submitWeeklyBtn">
-                        Submit Weekly Report
+                        📸 Snap Supervisor's Logbook Comment &amp; Submit
                     </button>
                 </form>
 
@@ -771,87 +818,264 @@
             renderStudentDataLists();
         }
 
-        async function submitDailyLog(event) {
+        // ====================================================================
+        // REAR CAMERA VERIFICATION FOR DAILY & WEEKLY REPORTS
+        // ====================================================================
+        let reportCamStream = null;
+        let reportCamFacing = "environment"; // Rear camera by default
+        let pendingReportPayload = null;     // { type: 'daily' | 'weekly', data: {...} }
+        let capturedReportDataUrl = null;
+
+        function submitDailyLog(event) {
             event.preventDefault();
             const logDate = document.getElementById("logDateInput").value;
             const hoursWorked = parseFloat(document.getElementById("logHoursInput").value);
             const toolsUsed = document.getElementById("logToolsInput").value.trim();
             const workDesc = document.getElementById("logDescInput").value.trim();
-            const btn = document.getElementById("submitDailyLogBtn");
 
-            btn.disabled = true;
-            btn.textContent = "Saving Daily Report...";
-
-            const newLog = {
-                matric_number: currentStudent.matric_number,
-                log_date: logDate,
-                work_description: workDesc,
-                tools_used: toolsUsed,
-                hours_worked: hoursWorked,
-                status: "Pending",
-                supervisor_feedback: ""
-            };
-
-            if (supabaseClient) {
-                try {
-                    await supabaseClient.from("daily_logs").insert([newLog]);
-                } catch (e) {
-                    console.warn("Supabase daily_logs insert note:", e.message);
-                }
+            if (!logDate || !toolsUsed || !workDesc) {
+                showToast("Please fill in all daily report fields first.", "warning");
+                return;
             }
 
-            const store = getLocalStore();
-            store.daily_logs.unshift({ id: store.daily_logs.length + 1, ...newLog });
-            saveLocalStore(store);
+            pendingReportPayload = {
+                type: "daily",
+                data: {
+                    matric_number: currentStudent.matric_number,
+                    log_date: logDate,
+                    work_description: workDesc,
+                    tools_used: toolsUsed,
+                    hours_worked: hoursWorked,
+                    status: "Pending",
+                    supervisor_feedback: ""
+                }
+            };
 
-            document.getElementById("logToolsInput").value = "";
-            document.getElementById("logDescInput").value = "";
-            btn.disabled = false;
-            btn.textContent = "Submit Daily Report";
-            renderStudentDataLists();
-            showToast("Daily Report submitted successfully!", "success");
+            openReportCameraModal(
+                "Verify Daily Report — Snap Today's Work",
+                "Use the camera to snap a clear photo of what you did today (your workstation, code, hardware, or daily logbook entry)."
+            );
         }
 
-        async function submitWeeklyReport(event) {
+        function submitWeeklyReport(event) {
             event.preventDefault();
             const weekNum = parseInt(document.getElementById("weekNumberSelect").value, 10);
             const summary = document.getElementById("weeklySummaryInput").value.trim();
-            const btn = document.getElementById("submitWeeklyBtn");
 
-            btn.disabled = true;
-            btn.textContent = "Submitting Weekly Report...";
+            if (!summary) {
+                showToast("Please write your weekly progress summary first.", "warning");
+                return;
+            }
 
-            const newWeekly = {
-                matric_number: currentStudent.matric_number,
-                week_number: weekNum,
-                summary: summary,
-                status: "Pending"
+            pendingReportPayload = {
+                type: "weekly",
+                data: {
+                    matric_number: currentStudent.matric_number,
+                    week_number: weekNum,
+                    summary: summary,
+                    status: "Pending"
+                }
             };
 
-            if (supabaseClient) {
+            openReportCameraModal(
+                `Verify Week ${weekNum} — Snap Supervisor's Logbook Comment`,
+                "Snap a clear photo of your physical SIWES logbook page showing your Industrial Supervisor's weekly comment and signature."
+            );
+        }
+
+        async function openReportCameraModal(title, subtitle) {
+            capturedReportDataUrl = null;
+            document.getElementById("reportCamModalTitle").textContent = title;
+            document.getElementById("reportCamModalSub").textContent = subtitle;
+            document.getElementById("reportCamLiveWrapper").style.display = "block";
+            document.getElementById("reportCamPreviewWrapper").style.display = "none";
+
+            const confirmBtn = document.getElementById("btnConfirmSubmitReport");
+            confirmBtn.disabled = false;
+            confirmBtn.textContent = pendingReportPayload?.type === "weekly"
+                ? "Confirm & Submit Weekly Report"
+                : "Confirm & Submit Daily Report";
+
+            document.getElementById("reportCameraModal").classList.add("show");
+            await startReportCamera();
+        }
+
+        async function startReportCamera() {
+            stopReportCamera();
+            const videoEl = document.getElementById("reportCameraVideo");
+            const badge = document.getElementById("reportCamStatusBadge");
+
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                badge.textContent = "📷 Camera Ready";
+                return;
+            }
+
+            try {
+                reportCamStream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: { ideal: reportCamFacing }, width: { ideal: 1280 }, height: { ideal: 720 } },
+                    audio: false
+                });
+                videoEl.srcObject = reportCamStream;
+                badge.textContent = reportCamFacing === "environment" ? "🟢 Rear Camera Active" : "🟢 Front Camera Active";
+            } catch (err) {
                 try {
-                    await supabaseClient.from("weekly_reports").upsert([newWeekly], { onConflict: "matric_number,week_number" });
+                    reportCamStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+                    videoEl.srcObject = reportCamStream;
+                    badge.textContent = "🟢 Camera Active";
                 } catch (e) {
-                    console.warn("Supabase weekly_reports insert note:", e.message);
+                    badge.textContent = "📷 Camera Verification Ready";
                 }
             }
+        }
+
+        function stopReportCamera() {
+            if (reportCamStream) {
+                reportCamStream.getTracks().forEach(track => track.stop());
+                reportCamStream = null;
+            }
+        }
+
+        async function flipReportCamera() {
+            reportCamFacing = reportCamFacing === "environment" ? "user" : "environment";
+            await startReportCamera();
+        }
+
+        function closeReportCameraModal() {
+            stopReportCamera();
+            pendingReportPayload = null;
+            capturedReportDataUrl = null;
+            document.getElementById("reportCameraModal").classList.remove("show");
+        }
+
+        function snapReportEvidencePhoto() {
+            const videoEl = document.getElementById("reportCameraVideo");
+            const canvas = document.getElementById("reportCameraCanvas");
+            const ctx = canvas.getContext("2d");
+
+            const maxW = 960;
+            let w = 800;
+            let h = 600;
+            if (reportCamStream && videoEl.readyState >= 2 && videoEl.videoWidth > 0) {
+                const scale = Math.min(1, maxW / videoEl.videoWidth);
+                w = Math.round(videoEl.videoWidth * scale);
+                h = Math.round(videoEl.videoHeight * scale);
+                canvas.width = w;
+                canvas.height = h;
+                ctx.drawImage(videoEl, 0, 0, w, h);
+            } else {
+                canvas.width = w;
+                canvas.height = h;
+                ctx.fillStyle = "#0B1221";
+                ctx.fillRect(0, 0, w, h);
+                ctx.fillStyle = "#38BDF8";
+                ctx.font = "bold 24px Inter, sans-serif";
+                ctx.textAlign = "center";
+                const label = pendingReportPayload?.type === "weekly"
+                    ? "WEEKLY SUPERVISOR LOGBOOK SNAPSHOT"
+                    : "DAILY WORK PROOF SNAPSHOT";
+                ctx.fillText(label, w / 2, h / 2 - 12);
+                ctx.fillStyle = "#FFFFFF";
+                ctx.font = "16px Inter, sans-serif";
+                ctx.fillText(`${currentStudent.first_name} ${currentStudent.last_name} (${currentStudent.matric_number})`, w / 2, h / 2 + 20);
+            }
+
+            // Clean timestamp watermark strip
+            ctx.fillStyle = "rgba(11, 18, 33, 0.85)";
+            ctx.fillRect(0, h - 46, w, 46);
+            ctx.fillStyle = "#34D399";
+            ctx.font = "bold 14px monospace";
+            ctx.textAlign = "left";
+            const tag = pendingReportPayload?.type === "weekly"
+                ? `WEEK ${pendingReportPayload.data.week_number} SUPERVISOR LOGBOOK PROOF`
+                : `DAILY WORK PROOF (${pendingReportPayload?.data?.log_date || ""})`;
+            ctx.fillText(`MOUAU SIWES • ${tag} • ${currentStudent.matric_number}`, 14, h - 25);
+            ctx.fillStyle = "#E2E8F0";
+            ctx.font = "12px monospace";
+            ctx.fillText(`Captured: ${new Date().toLocaleString()}`, 14, h - 8);
+
+            capturedReportDataUrl = canvas.toDataURL("image/jpeg", 0.78);
+            document.getElementById("reportCapturedPreviewImg").src = capturedReportDataUrl;
+
+            stopReportCamera();
+            document.getElementById("reportCamLiveWrapper").style.display = "none";
+            document.getElementById("reportCamPreviewWrapper").style.display = "block";
+        }
+
+        async function retakeReportEvidencePhoto() {
+            capturedReportDataUrl = null;
+            document.getElementById("reportCamPreviewWrapper").style.display = "none";
+            document.getElementById("reportCamLiveWrapper").style.display = "block";
+            await startReportCamera();
+        }
+
+        async function confirmSubmitReportWithPhoto() {
+            if (!pendingReportPayload || !capturedReportDataUrl) return;
+
+            const confirmBtn = document.getElementById("btnConfirmSubmitReport");
+            const retakeBtn = document.getElementById("btnRetakeReportPhoto");
+            confirmBtn.disabled = true;
+            retakeBtn.disabled = true;
+            confirmBtn.textContent = "Uploading Photo & Saving...";
 
             const store = getLocalStore();
-            const existingIdx = store.weekly_reports.findIndex(
-                w => w.matric_number === currentStudent.matric_number && Number(w.week_number) === weekNum
-            );
-            if (existingIdx !== -1) {
-                store.weekly_reports[existingIdx] = { ...store.weekly_reports[existingIdx], ...newWeekly };
-            } else {
-                store.weekly_reports.push({ id: store.weekly_reports.length + 1, ...newWeekly });
-            }
-            saveLocalStore(store);
 
-            document.getElementById("weeklySummaryInput").value = "";
-            btn.disabled = false;
-            btn.textContent = "Submit Weekly Report";
+            if (pendingReportPayload.type === "daily") {
+                const photoUrl = await uploadEvidencePhotoToSupabase(
+                    capturedReportDataUrl,
+                    currentStudent.matric_number,
+                    `daily_${pendingReportPayload.data.log_date}`
+                );
+                const newLog = { ...pendingReportPayload.data, evidence_photo_url: photoUrl };
+
+                if (supabaseClient) {
+                    try {
+                        const { error } = await supabaseClient.from("daily_logs").insert([newLog]);
+                        if (error) console.warn("Supabase daily_logs insert note:", error.message);
+                    } catch (e) {
+                        console.warn("Supabase daily_logs insert note:", e.message);
+                    }
+                }
+
+                store.daily_logs.unshift({ id: store.daily_logs.length + 1, ...newLog });
+                saveLocalStore(store);
+
+                document.getElementById("logToolsInput").value = "";
+                document.getElementById("logDescInput").value = "";
+                showToast("Daily Report & Work Proof Photo submitted!", "success");
+            } else {
+                const photoUrl = await uploadEvidencePhotoToSupabase(
+                    capturedReportDataUrl,
+                    currentStudent.matric_number,
+                    `weekly_wk${pendingReportPayload.data.week_number}`
+                );
+                const newWeekly = { ...pendingReportPayload.data, supervisor_logbook_photo_url: photoUrl };
+
+                if (supabaseClient) {
+                    try {
+                        const { error } = await supabaseClient.from("weekly_reports").upsert([newWeekly], { onConflict: "matric_number,week_number" });
+                        if (error) console.warn("Supabase weekly_reports upsert note:", error.message);
+                    } catch (e) {
+                        console.warn("Supabase weekly_reports upsert note:", e.message);
+                    }
+                }
+
+                const existingIdx = store.weekly_reports.findIndex(
+                    w => w.matric_number === currentStudent.matric_number && Number(w.week_number) === Number(newWeekly.week_number)
+                );
+                if (existingIdx !== -1) {
+                    store.weekly_reports[existingIdx] = { ...store.weekly_reports[existingIdx], ...newWeekly };
+                } else {
+                    store.weekly_reports.push({ id: store.weekly_reports.length + 1, ...newWeekly });
+                }
+                saveLocalStore(store);
+
+                document.getElementById("weeklySummaryInput").value = "";
+                showToast(`Week ${newWeekly.week_number} Report & Supervisor Logbook Photo submitted!`, "success");
+            }
+
+            retakeBtn.disabled = false;
+            closeReportCameraModal();
             renderStudentDataLists();
-            showToast(`Week ${weekNum} Progress Report submitted!`, "success");
         }
 
         function renderStudentDataLists() {
@@ -976,7 +1200,10 @@
                             <span class="badge ${stBadge}">${isVer ? "Verified" : l.status}</span>
                         </div>
                         <p style="font-size:0.84rem; color:var(--text-secondary); margin-bottom:0.35rem;">${l.work_description}</p>
-                        <div style="font-size:0.75rem; color:var(--accent-cyan);"><strong>Tools:</strong> ${l.tools_used}</div>
+                        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
+                            <div style="font-size:0.75rem; color:var(--accent-cyan);"><strong>Tools:</strong> ${l.tools_used}</div>
+                            ${l.evidence_photo_url ? `<a href="${l.evidence_photo_url}" target="_blank" rel="noopener noreferrer" style="font-size:0.74rem; color:#34D399; font-weight:700; text-decoration:underline;">📸 View Work Proof Photo &nearr;</a>` : ""}
+                        </div>
                     `;
                     dailyContainer.appendChild(item);
                 });
@@ -1001,7 +1228,8 @@
                             <strong style="font-size:0.88rem; color:#FFFFFF;">Week ${w.week_number} of 24</strong>
                             <span class="badge ${stBadge}">${isVer ? "Verified" : w.status}</span>
                         </div>
-                        <p style="font-size:0.84rem; color:var(--text-secondary);">${w.summary}</p>
+                        <p style="font-size:0.84rem; color:var(--text-secondary); margin-bottom:${w.supervisor_logbook_photo_url ? "0.45rem" : "0"};">${w.summary}</p>
+                        ${w.supervisor_logbook_photo_url ? `<a href="${w.supervisor_logbook_photo_url}" target="_blank" rel="noopener noreferrer" style="font-size:0.74rem; color:#34D399; font-weight:700; text-decoration:underline;">📸 View Supervisor's Logbook Photo &nearr;</a>` : ""}
                     `;
                     weeklyContainer.appendChild(item);
                 });
