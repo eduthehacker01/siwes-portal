@@ -3,53 +3,203 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>MOUAU SIWES — Department Admin Login</title>
-    <link rel="stylesheet" href="style.css">
+    <title>Admin Sign In — SIWES Portal</title>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="config.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: #F8FAFC;
+            color: #0F172A;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+        .topbar {
+            background: #FFFFFF;
+            border-bottom: 1px solid #E2E8F0;
+            padding: 0.9rem 2rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .brand-title {
+            font-size: 1rem;
+            font-weight: 700;
+            color: #14532D;
+            letter-spacing: -0.01em;
+        }
+        .brand-sub {
+            font-size: 0.75rem;
+            color: #64748B;
+            margin-top: 2px;
+        }
+        .back-link {
+            font-size: 0.84rem;
+            font-weight: 600;
+            color: #166534;
+            text-decoration: none;
+            padding: 0.45rem 0.9rem;
+            border: 1px solid #CBD5E1;
+            border-radius: 6px;
+            background: #FFFFFF;
+            transition: background 0.15s ease;
+        }
+        .back-link:hover { background: #F1F5F9; }
+        .main-wrap {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 2rem 1rem;
+        }
+        .login-card {
+            width: 100%;
+            max-width: 420px;
+            background: #FFFFFF;
+            border: 1px solid #E2E8F0;
+            border-radius: 10px;
+            padding: 2.25rem 2rem;
+            box-shadow: 0 4px 16px rgba(15, 23, 42, 0.05);
+        }
+        .login-header {
+            margin-bottom: 1.5rem;
+        }
+        .login-tag {
+            display: inline-block;
+            font-size: 0.72rem;
+            font-weight: 600;
+            color: #166534;
+            background: #DCFCE7;
+            padding: 0.25rem 0.6rem;
+            border-radius: 4px;
+            margin-bottom: 0.65rem;
+            letter-spacing: 0.02em;
+            text-transform: uppercase;
+        }
+        .login-header h1 {
+            font-size: 1.35rem;
+            font-weight: 700;
+            color: #0F172A;
+            margin-bottom: 0.3rem;
+        }
+        .login-header p {
+            font-size: 0.85rem;
+            color: #64748B;
+            line-height: 1.45;
+        }
+        .form-group {
+            margin-bottom: 1.1rem;
+        }
+        .form-label {
+            display: block;
+            font-size: 0.82rem;
+            font-weight: 600;
+            color: #334155;
+            margin-bottom: 0.4rem;
+        }
+        .form-input {
+            width: 100%;
+            padding: 0.68rem 0.85rem;
+            border: 1px solid #CBD5E1;
+            border-radius: 6px;
+            font-size: 0.9rem;
+            color: #0F172A;
+            background: #FFFFFF;
+            font-family: inherit;
+        }
+        .form-input:focus {
+            outline: none;
+            border-color: #166534;
+            box-shadow: 0 0 0 3px rgba(22, 101, 52, 0.12);
+        }
+        .pw-wrap {
+            position: relative;
+            display: flex;
+            align-items: center;
+        }
+        .pw-wrap .form-input { padding-right: 4rem; }
+        .pw-toggle {
+            position: absolute;
+            right: 0.6rem;
+            background: none;
+            border: none;
+            color: #166534;
+            font-size: 0.78rem;
+            font-weight: 600;
+            cursor: pointer;
+            padding: 0.2rem 0.4rem;
+        }
+        .btn-submit {
+            width: 100%;
+            padding: 0.75rem 1rem;
+            background: #166534;
+            color: #FFFFFF;
+            border: none;
+            border-radius: 6px;
+            font-size: 0.9rem;
+            font-weight: 600;
+            cursor: pointer;
+            font-family: inherit;
+            margin-top: 0.5rem;
+            transition: background 0.15s ease;
+        }
+        .btn-submit:hover { background: #14532D; }
+        .alert-msg {
+            display: none;
+            padding: 0.75rem 0.9rem;
+            border-radius: 6px;
+            font-size: 0.83rem;
+            font-weight: 500;
+            margin-bottom: 1rem;
+        }
+        .alert-error {
+            background: #FEF2F2;
+            color: #B91C1C;
+            border: 1px solid #FECACA;
+        }
+        .alert-success {
+            background: #F0FDF4;
+            color: #166534;
+            border: 1px solid #BBF7D0;
+        }
+    </style>
 </head>
 <body>
-    <!-- TOP UNIVERSITY BAR -->
-    <header class="mouau-topbar">
-        <div class="mouau-brand">
-            <div class="mouau-title-group">
-                <h1>Michael Okpara University of Agriculture, Umudike</h1>
-                <p>DEPARTMENT OF COMPUTER SCIENCE &bull; RESTRICTED ADMIN PORTAL</p>
-            </div>
+    <header class="topbar">
+        <div>
+            <div class="brand-title">SIWES Administration</div>
+            <div class="brand-sub">Department of Computer Science &middot; MOUAU</div>
         </div>
-        <nav class="topbar-nav">
-            <a href="index.html" class="btn btn-outline-light btn-sm">&larr; Back to Home Page</a>
-        </nav>
+        <a href="index.html" class="back-link">Back to Portal</a>
     </header>
 
-    <main class="container" style="max-width: 480px; margin-top: 3.5rem;">
-        <section class="auth-box" style="border-top: 4px solid var(--accent-blue);">
-            <div style="text-align:center; margin-bottom: 1.5rem;">
-                <span class="badge badge-warning" style="margin-bottom:0.65rem;">🔒 Restricted Administrator Gateway</span>
-                <h2 style="font-size:1.45rem; color:#FFFFFF;">Department Admin Sign In</h2>
-                <p style="font-size:0.83rem; color:var(--text-secondary); margin-top:4px;">
-                    Enter your administrator email and password to access the SIWES management dashboard.
-                </p>
+    <main class="main-wrap">
+        <section class="login-card">
+            <div class="login-header">
+                <span class="login-tag">Restricted Access</span>
+                <h1>Administrator Sign In</h1>
+                <p>Enter your departmental administrator credentials to review student registrations, attendance, and logbooks.</p>
             </div>
 
-            <div id="adminLoginAlert" style="display:none; padding:0.8rem 1rem; border-radius:8px; margin-bottom:1rem; font-size:0.84rem; font-weight:600;"></div>
+            <div id="adminLoginAlert" class="alert-msg"></div>
 
             <form onsubmit="handleAdminLogin(event)">
                 <div class="form-group">
-                    <label class="form-label" for="adminEmailInput">Administrator Email Address</label>
-                    <input type="email" id="adminEmailInput" class="form-control" placeholder="admin.cmp@mouau.edu.ng" required>
+                    <label class="form-label" for="adminEmailInput">Administrator Email</label>
+                    <input type="email" id="adminEmailInput" class="form-input" placeholder="admin.cmp@mouau.edu.ng" required>
                 </div>
                 <div class="form-group">
-                    <label class="form-label" for="adminPasswordInput">Administrator Password</label>
-                    <div class="password-field-wrap">
-                        <input type="password" id="adminPasswordInput" class="form-control" placeholder="••••••••••••" required>
-                        <button type="button" class="password-toggle-btn" onclick="togglePasswordVisibility('adminPasswordInput', this)">Show</button>
+                    <label class="form-label" for="adminPasswordInput">Password</label>
+                    <div class="pw-wrap">
+                        <input type="password" id="adminPasswordInput" class="form-input" placeholder="Enter your password" required>
+                        <button type="button" class="pw-toggle" onclick="togglePasswordVisibility('adminPasswordInput', this)">Show</button>
                     </div>
                 </div>
-
-                <button type="submit" class="btn btn-primary btn-lg" style="width:100%; margin-top:0.5rem;">
-                    Sign In to Admin Dashboard
-                </button>
+                <button type="submit" class="btn-submit">Sign In</button>
             </form>
         </section>
     </main>
@@ -68,26 +218,20 @@
                 (email === "admin.cmp@mouau.edu.ng" && pass === "password123");
 
             if (!isValid) {
+                alertBox.className = "alert-msg alert-error";
                 alertBox.style.display = "block";
-                alertBox.style.background = "rgba(239, 68, 68, 0.16)";
-                alertBox.style.color = "#F87171";
-                alertBox.style.border = "1px solid rgba(239, 68, 68, 0.4)";
-                alertBox.textContent = "Access Denied: Invalid Administrator credentials.";
-                showToast("Invalid Administrator credentials.", "error");
+                alertBox.textContent = "Invalid administrator email or password.";
                 return;
             }
 
             localStorage.setItem("mouau_admin_authenticated", "true");
+            alertBox.className = "alert-msg alert-success";
             alertBox.style.display = "block";
-            alertBox.style.background = "rgba(16, 185, 129, 0.16)";
-            alertBox.style.color = "#34D399";
-            alertBox.style.border = "1px solid rgba(16, 185, 129, 0.4)";
-            alertBox.textContent = "Admin Authenticated! Redirecting to Admin Dashboard...";
-            showToast("Welcome back, Department Administrator!", "success");
+            alertBox.textContent = "Authenticated. Redirecting to Admin Dashboard...";
 
             setTimeout(() => {
                 window.location.href = "admin-dashboard.html";
-            }, 450);
+            }, 350);
         }
     </script>
 </body>

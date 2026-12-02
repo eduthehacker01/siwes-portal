@@ -74,6 +74,30 @@
                     </button>
                 </div>
 
+                <!-- IT Duration Progress Counter (Min 3 Months = 90 Days, Max 6 Months = 180 Days) -->
+                <div id="itDurationCard" style="background:#0B1221; border:1px solid var(--border-color); border-radius:12px; padding:1rem 1.1rem; margin-bottom:1.1rem;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem; margin-bottom:0.45rem;">
+                        <div>
+                            <div style="font-size:0.72rem; color:var(--text-muted); font-weight:700; text-transform:uppercase; letter-spacing:0.04em;">
+                                SIWES IT Duration Tracker (3–6 Months)
+                            </div>
+                            <div style="font-size:1.05rem; font-weight:800; color:#FFFFFF; margin-top:2px;" id="itCurrentDayHeadline">
+                                Day 1 — Ready for Clock-In
+                            </div>
+                        </div>
+                        <span class="badge badge-info" id="itDurationBadge" style="font-size:0.78rem; padding:0.35rem 0.7rem;">
+                            0 / 90 Days Min (Max 180)
+                        </span>
+                    </div>
+                    <div style="width:100%; height:7px; background:rgba(255,255,255,0.08); border-radius:999px; overflow:hidden; margin:0.5rem 0 0.4rem;">
+                        <div id="itProgressBarFill" style="width:0%; height:100%; background:#10B981; border-radius:999px; transition:width 0.3s ease;"></div>
+                    </div>
+                    <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:0.4rem; font-size:0.75rem; color:var(--text-secondary);">
+                        <span id="itDurationSubtext">Minimum required: 3 Months (90 Days) &bull; Maximum: 6 Months (180 Days)</span>
+                        <span id="itCompletedCountText" style="color:#34D399; font-weight:700;">0 Completed Days</span>
+                    </div>
+                </div>
+
                 <!-- Live Geofence Distance Banner -->
                 <div id="geofenceStatusBanner" class="geofence-banner blocked">
                     <div>
@@ -289,6 +313,10 @@
                     <div class="profile-detail-row">
                         <span class="profile-detail-label">Industry Supervisor Name &amp; Phone</span>
                         <span class="profile-detail-value" id="profSupervisor">--</span>
+                    </div>
+                    <div class="profile-detail-row">
+                        <span class="profile-detail-label">IT Duration Progress (3–6 Months)</span>
+                        <span class="profile-detail-value" style="color:#34D399; font-weight:700;" id="profItDuration">Day 0 of 90 Min (Max 180 Days)</span>
                     </div>
                 </div>
 
@@ -832,9 +860,45 @@
             const myLogs = store.daily_logs.filter(l => l.matric_number === currentStudent.matric_number);
             const myWeeks = store.weekly_reports.filter(w => w.matric_number === currentStudent.matric_number);
 
-            // Today's Clock-In / Out Status
+            // Today's Clock-In / Out Status & Sequential IT Day Counter (Min 90 Days / 3 Months, Max 180 Days / 6 Months)
+            const IT_MIN_DAYS = 90;
+            const IT_MAX_DAYS = 180;
             const todayDate = new Date().toISOString().split("T")[0];
-            const todayRec = myAtt.find(a => a.attendance_date === todayDate);
+            const sortedAtt = [...myAtt].sort((a, b) => String(a.attendance_date || "").localeCompare(String(b.attendance_date || "")));
+            const todayIdx = sortedAtt.findIndex(a => a.attendance_date === todayDate);
+            const todayRec = todayIdx !== -1 ? sortedAtt[todayIdx] : null;
+            const totalDaysLogged = sortedAtt.length;
+            const completedFullDays = sortedAtt.filter(a => a.clock_in_time && a.clock_out_time).length;
+            const activeDayNumber = todayRec ? (todayIdx + 1) : (totalDaysLogged + 1);
+
+            const headlineEl = document.getElementById("itCurrentDayHeadline");
+            const durBadgeEl = document.getElementById("itDurationBadge");
+            const barFillEl = document.getElementById("itProgressBarFill");
+            const subtextEl = document.getElementById("itDurationSubtext");
+            const compCountEl = document.getElementById("itCompletedCountText");
+            const profDurEl = document.getElementById("profItDuration");
+
+            const pctToMin = Math.min(100, Math.round((completedFullDays / IT_MIN_DAYS) * 100));
+            if (barFillEl) barFillEl.style.width = `${pctToMin}%`;
+            if (compCountEl) compCountEl.textContent = `${completedFullDays} Full Day${completedFullDays === 1 ? "" : "s"} Completed`;
+
+            let durationStatusLabel = `${completedFullDays} / ${IT_MIN_DAYS} Days Min (Max ${IT_MAX_DAYS})`;
+            let durationBadgeClass = "badge badge-info";
+            if (completedFullDays >= IT_MAX_DAYS) {
+                durationStatusLabel = `6-Month Max Reached (${completedFullDays}/${IT_MAX_DAYS} Days)`;
+                durationBadgeClass = "badge badge-success";
+            } else if (completedFullDays >= IT_MIN_DAYS) {
+                durationStatusLabel = `3-Month Min Met (${completedFullDays}/${IT_MAX_DAYS} Days)`;
+                durationBadgeClass = "badge badge-success";
+            }
+            if (durBadgeEl) {
+                durBadgeEl.className = durationBadgeClass;
+                durBadgeEl.textContent = durationStatusLabel;
+            }
+            if (profDurEl) {
+                profDurEl.textContent = `Day ${totalDaysLogged} Logged (${completedFullDays} Completed) • Min 90 / Max 180 Days`;
+            }
+
             const btnIn = document.getElementById("btnClockIn");
             const btnOut = document.getElementById("btnClockOut");
             const verifiedBanner = document.getElementById("clockedInVerifiedBanner");
@@ -846,29 +910,50 @@
 
                 document.getElementById("todayClockInLabel").innerHTML = `<span style="color:#34D399;">${todayRec.clock_in_time} (${todayRec.clock_in_status})</span>`;
                 btnIn.disabled = true;
-                btnIn.textContent = "✅ Clocked In";
+                btnIn.textContent = `✅ Day ${activeDayNumber} Clocked In`;
 
                 if (todayRec.clock_out_time) {
-                    if (bannerTitle) bannerTitle.textContent = "Clock-In & Clock-Out Completed";
+                    if (headlineEl) headlineEl.textContent = `Day ${activeDayNumber} — Clock-In & Clock-Out Completed`;
+                    if (subtextEl) {
+                        const nextDay = Math.min(IT_MAX_DAYS, activeDayNumber + 1);
+                        subtextEl.textContent = activeDayNumber >= IT_MAX_DAYS
+                            ? "You have completed the maximum 6-month (180-day) SIWES IT duration."
+                            : `Next attendance day will count as Day ${nextDay}. (Min 90 Days / Max 180 Days)`;
+                    }
+                    if (bannerTitle) bannerTitle.textContent = `Day ${activeDayNumber} — Clock-In & Clock-Out Completed`;
                     if (bannerSub) bannerSub.textContent = `Signed in at ${todayRec.clock_in_time} and signed out at ${todayRec.clock_out_time}.`;
                     document.getElementById("todayClockOutLabel").innerHTML = `<span style="color:#34D399;">${todayRec.clock_out_time}</span>`;
                     btnOut.disabled = true;
-                    btnOut.textContent = "✅ Clocked Out";
+                    btnOut.textContent = `✅ Day ${activeDayNumber} Clocked Out`;
                 } else {
-                    if (bannerTitle) bannerTitle.textContent = "Clock-In Recorded";
+                    if (headlineEl) headlineEl.textContent = `Day ${activeDayNumber} — Clock-In Recorded`;
+                    if (subtextEl) subtextEl.textContent = `Clock out at the end of your shift to complete Day ${activeDayNumber} (Clock-In & Clock-Out).`;
+                    if (bannerTitle) bannerTitle.textContent = `Day ${activeDayNumber} — Clock-In`;
                     if (bannerSub) bannerSub.textContent = `Verified at ${todayRec.clock_in_time} (${todayRec.clock_in_status}). Tap Clock Out when your shift ends.`;
                     document.getElementById("todayClockOutLabel").textContent = "Awaiting Clock-Out";
                     btnOut.disabled = false;
-                    btnOut.textContent = "Clock Out";
+                    btnOut.textContent = `Clock Out (Day ${activeDayNumber})`;
                 }
             } else {
                 if (verifiedBanner) verifiedBanner.style.display = "none";
                 document.getElementById("todayClockInLabel").textContent = "Not clocked in";
                 document.getElementById("todayClockOutLabel").textContent = "Not clocked out";
-                btnIn.disabled = false;
-                btnIn.textContent = "Clock In";
-                btnOut.disabled = false;
-                btnOut.textContent = "Clock Out";
+
+                if (totalDaysLogged >= IT_MAX_DAYS) {
+                    if (headlineEl) headlineEl.textContent = `IT Duration Complete (180 / 180 Days)`;
+                    if (subtextEl) subtextEl.textContent = "Maximum 6-month (180-day) SIWES industrial training duration reached.";
+                    btnIn.disabled = true;
+                    btnIn.textContent = "6-Month Max Reached";
+                    btnOut.disabled = true;
+                    btnOut.textContent = "Clock Out";
+                } else {
+                    if (headlineEl) headlineEl.textContent = `Day ${activeDayNumber} — Ready for Clock-In`;
+                    if (subtextEl) subtextEl.textContent = `Minimum required: 3 Months (90 Days) • Maximum: 6 Months (180 Days)`;
+                    btnIn.disabled = false;
+                    btnIn.textContent = `Clock In (Day ${activeDayNumber})`;
+                    btnOut.disabled = false;
+                    btnOut.textContent = "Clock Out";
+                }
             }
 
             // Compact Daily Logs List
