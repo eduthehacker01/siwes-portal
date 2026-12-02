@@ -261,11 +261,11 @@ async function syncAllTablesFromSupabase() {
             supabaseClient.from("notifications").select("*").order("created_at", { ascending: false })
         ]);
 
-        if (!stRes.error && Array.isArray(stRes.data) && stRes.data.length > 0) store.students = stRes.data;
-        if (!attRes.error && Array.isArray(attRes.data) && attRes.data.length > 0) store.attendance = attRes.data;
-        if (!logRes.error && Array.isArray(logRes.data) && logRes.data.length > 0) store.daily_logs = logRes.data;
-        if (!wkRes.error && Array.isArray(wkRes.data) && wkRes.data.length > 0) store.weekly_reports = wkRes.data;
-        if (!notRes.error && Array.isArray(notRes.data) && notRes.data.length > 0) store.notifications = notRes.data;
+        if (!stRes.error && Array.isArray(stRes.data)) store.students = stRes.data;
+        if (!attRes.error && Array.isArray(attRes.data)) store.attendance = attRes.data;
+        if (!logRes.error && Array.isArray(logRes.data)) store.daily_logs = logRes.data;
+        if (!wkRes.error && Array.isArray(wkRes.data)) store.weekly_reports = wkRes.data;
+        if (!notRes.error && Array.isArray(notRes.data)) store.notifications = notRes.data;
 
         saveLocalStore(store);
     } catch (err) {

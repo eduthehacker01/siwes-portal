@@ -104,8 +104,8 @@
 
                 <!-- UNLOCKED STATE WHEN DISTANCE <= 100 METERS -->
                 <div id="geofenceUnlockedPanel" style="display:none;">
-                    <!-- Live Front-Camera WebRTC Stream (facingMode: 'user') -->
-                    <div style="margin-bottom: 1.25rem;">
+                    <!-- Live Front-Camera WebRTC Stream (Hidden & Stopped immediately after Clock-In) -->
+                    <div id="faceVerificationBox" style="margin-bottom: 1.25rem;">
                         <div class="camera-stage">
                             <span class="camera-overlay-badge" id="cameraLiveStatus">📷 Live Front Camera</span>
                             <video id="liveSelfieVideo" autoplay playsinline muted></video>
@@ -114,6 +114,13 @@
                         <p style="text-align:center; font-size:0.75rem; color:var(--text-muted); margin-top:0.45rem;">
                             🔒 Live front-camera selfie capture only (no gallery uploads).
                         </p>
+                    </div>
+
+                    <!-- Shown after Clock-In instead of the face verification camera -->
+                    <div id="clockedInVerifiedBanner" style="display:none; text-align:center; padding:1.35rem 1rem; margin-bottom:1.1rem; border-radius:12px; background:rgba(16, 185, 129, 0.12); border:1.5px solid #10B981;">
+                        <div style="font-size:1.75rem; margin-bottom:0.3rem;">✅</div>
+                        <h3 id="clockedInBannerTitle" style="color:#34D399; font-size:1.1rem; margin-bottom:0.25rem;">Clock-In Completed</h3>
+                        <p id="clockedInBannerSub" style="font-size:0.82rem; color:var(--text-secondary);">Your attendance and face verification have been recorded for today.</p>
                     </div>
 
                     <!-- Digital Clock & Today's Status -->
@@ -459,7 +466,18 @@
                 blockedPanel.style.display = "none";
                 unlockedPanel.style.display = "block";
                 btnWrapper.style.display = "grid";
-                if (activeSectionKey === "clock") startLiveFrontCamera();
+
+                const store = getLocalStore();
+                const todayDate = new Date().toISOString().split("T")[0];
+                const alreadyClockedInToday = (store.attendance || []).some(
+                    a => a.matric_number === currentStudent.matric_number && a.attendance_date === todayDate
+                );
+
+                if (alreadyClockedInToday) {
+                    stopLiveFrontCamera();
+                } else if (activeSectionKey === "clock") {
+                    startLiveFrontCamera();
+                }
             } else {
                 banner.className = "geofence-banner blocked";
                 badge.className = "badge badge-danger";
@@ -761,28 +779,43 @@
             const todayRec = myAtt.find(a => a.attendance_date === todayDate);
             const btnIn = document.getElementById("btnClockIn");
             const btnOut = document.getElementById("btnClockOut");
+            const faceBox = document.getElementById("faceVerificationBox");
+            const verifiedBanner = document.getElementById("clockedInVerifiedBanner");
+            const bannerTitle = document.getElementById("clockedInBannerTitle");
+            const bannerSub = document.getElementById("clockedInBannerSub");
 
             if (todayRec) {
+                // Hide and turn off face verification camera immediately once Clocked In
+                if (faceBox) faceBox.style.display = "none";
+                stopLiveFrontCamera();
+                if (verifiedBanner) verifiedBanner.style.display = "block";
+
                 document.getElementById("todayClockInLabel").innerHTML = `<span style="color:#34D399;">${todayRec.clock_in_time} (${todayRec.clock_in_status})</span>`;
                 btnIn.disabled = true;
-                btnIn.textContent = "✅ Clocked In";
+                btnIn.textContent = "✅ Clock-In";
 
                 if (todayRec.clock_out_time) {
+                    if (bannerTitle) bannerTitle.textContent = "Clock-In & Clock-Out Completed";
+                    if (bannerSub) bannerSub.textContent = `Signed in at ${todayRec.clock_in_time} and signed out at ${todayRec.clock_out_time}.`;
                     document.getElementById("todayClockOutLabel").innerHTML = `<span style="color:#34D399;">${todayRec.clock_out_time}</span>`;
                     btnOut.disabled = true;
                     btnOut.textContent = "✅ Shift Done";
                 } else {
+                    if (bannerTitle) bannerTitle.textContent = "Clock-In Recorded";
+                    if (bannerSub) bannerSub.textContent = `Verified at ${todayRec.clock_in_time} (${todayRec.clock_in_status}). Tap Clock Out when your shift ends.`;
                     document.getElementById("todayClockOutLabel").textContent = "Awaiting Clock-Out";
                     btnOut.disabled = false;
-                    btnOut.textContent = "📸 Clock Out";
+                    btnOut.textContent = "Clock Out";
                 }
             } else {
+                if (faceBox) faceBox.style.display = "block";
+                if (verifiedBanner) verifiedBanner.style.display = "none";
                 document.getElementById("todayClockInLabel").textContent = "Not clocked in";
                 document.getElementById("todayClockOutLabel").textContent = "Not clocked out";
                 btnIn.disabled = false;
                 btnIn.textContent = "📸 Clock In";
                 btnOut.disabled = false;
-                btnOut.textContent = "📸 Clock Out";
+                btnOut.textContent = "Clock Out";
             }
 
             // Compact Daily Logs List

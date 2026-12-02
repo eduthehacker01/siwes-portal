@@ -579,8 +579,20 @@
 
             if (supabaseClient) {
                 try {
-                    await supabaseClient.from("students").insert([newStudentRecord]);
-                    await supabaseClient.from("notifications").insert([adminNotificationRecord]);
+                    const { error: stError } = await supabaseClient.from("students").insert([newStudentRecord]);
+                    if (stError) {
+                        console.error("Supabase students insert error:", stError.message);
+                        if (stError.code === "23505") {
+                            showAlert("This Matric Number or Email is already registered in the portal.");
+                            showToast("Matric Number or Email already exists.", "error");
+                            submitBtn.disabled = false;
+                            submitBtn.textContent = "Complete Registration";
+                            return;
+                        }
+                        showToast(`Cloud DB Error: ${stError.message}`, "warning", 6000);
+                    } else {
+                        await supabaseClient.from("notifications").insert([adminNotificationRecord]);
+                    }
                 } catch (err) {
                     console.warn("Supabase offline fallback active:", err.message);
                 }
