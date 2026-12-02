@@ -80,7 +80,7 @@
                 <form id="studentLoginForm" onsubmit="handleStudentLogin(event)">
                     <div class="form-group">
                         <label class="form-label" for="loginIdentifier">MOUAU Matric Number or Email Address</label>
-                        <input type="text" id="loginIdentifier" class="form-control" placeholder="e.g. MOUAU/CMP/23/121834 or student@mouau.edu.ng" required>
+                        <input type="text" id="loginIdentifier" class="form-control" placeholder="e.g. MOUAU/CMP/YY/XXXXXX" required>
                     </div>
                     <div class="form-group">
                         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.38rem;">
@@ -115,7 +115,7 @@
                             type="text"
                             id="resetMatric"
                             class="form-control"
-                            placeholder="MOUAU/CMP/23/121834"
+                            placeholder="MOUAU/CMP/YY/XXXXXX"
                             required
                         >
                     </div>
@@ -179,11 +179,11 @@
                     <div class="form-grid">
                         <div class="form-group">
                             <label class="form-label" for="regFirstName">First Name *</label>
-                            <input type="text" id="regFirstName" class="form-control" placeholder="e.g. Chinedu" required>
+                            <input type="text" id="regFirstName" class="form-control" placeholder="Enter your first name" required>
                         </div>
                         <div class="form-group">
                             <label class="form-label" for="regLastName">Last Name *</label>
-                            <input type="text" id="regLastName" class="form-control" placeholder="e.g. Azubuike" required>
+                            <input type="text" id="regLastName" class="form-control" placeholder="Enter your last name" required>
                         </div>
                     </div>
 
@@ -194,13 +194,13 @@
                                 type="text"
                                 id="regMatric"
                                 class="form-control"
-                                placeholder="MOUAU/CMP/23/121834"
+                                placeholder="MOUAU/CMP/YY/XXXXXX"
                                 pattern="^MOUAU\/CMP\/\d{2}\/\d{6}$"
-                                title="Format must be MOUAU/CMP/YY/XXXXXX (e.g. MOUAU/CMP/23/121834)"
+                                title="Format must be MOUAU/CMP/YY/XXXXXX"
                                 oninput="validateMatricInput(this)"
                                 required
                             >
-                            <div class="form-hint" id="matricValidationHint">Format: <strong>MOUAU/CMP/23/121834</strong></div>
+                            <div class="form-hint" id="matricValidationHint">Format: <strong>MOUAU/CMP/YY/XXXXXX</strong></div>
                         </div>
                         <div class="form-group">
                             <label class="form-label" for="regEmail">Student Email Address *</label>
@@ -244,11 +244,11 @@
                     <div class="form-grid">
                         <div class="form-group">
                             <label class="form-label" for="regIndSupName">Industry Supervisor Full Name *</label>
-                            <input type="text" id="regIndSupName" class="form-control" placeholder="e.g. Engr. Sarah Jenkins" required>
+                            <input type="text" id="regIndSupName" class="form-control" placeholder="Enter supervisor full name" required>
                         </div>
                         <div class="form-group">
                             <label class="form-label" for="regIndSupPhone">Industry Supervisor Phone Number *</label>
-                            <input type="tel" id="regIndSupPhone" class="form-control" placeholder="e.g. +2348035550192" required>
+                            <input type="tel" id="regIndSupPhone" class="form-control" placeholder="Enter phone number" required>
                         </div>
                     </div>
 
