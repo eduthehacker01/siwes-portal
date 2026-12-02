@@ -104,22 +104,10 @@
 
                 <!-- UNLOCKED STATE WHEN DISTANCE <= 100 METERS -->
                 <div id="geofenceUnlockedPanel" style="display:none;">
-                    <!-- Live Front-Camera WebRTC Stream (Hidden & Stopped immediately after Clock-In) -->
-                    <div id="faceVerificationBox" style="margin-bottom: 1.25rem;">
-                        <div class="camera-stage">
-                            <span class="camera-overlay-badge" id="cameraLiveStatus">📷 Live Front Camera</span>
-                            <video id="liveSelfieVideo" autoplay playsinline muted></video>
-                            <canvas id="selfieCaptureCanvas" width="480" height="360" style="display:none;"></canvas>
-                        </div>
-                        <p style="text-align:center; font-size:0.75rem; color:var(--text-muted); margin-top:0.45rem;">
-                            🔒 Live front-camera selfie capture only (no gallery uploads).
-                        </p>
-                    </div>
-
-                    <!-- Shown after Clock-In instead of the face verification camera -->
-                    <div id="clockedInVerifiedBanner" style="display:none; text-align:center; padding:1.35rem 1rem; margin-bottom:1.1rem; border-radius:12px; background:rgba(16, 185, 129, 0.12); border:1.5px solid #10B981;">
-                        <div style="font-size:1.75rem; margin-bottom:0.3rem;">✅</div>
-                        <h3 id="clockedInBannerTitle" style="color:#34D399; font-size:1.1rem; margin-bottom:0.25rem;">Clock-In Completed</h3>
+                    <!-- Shown after Clock-In / Clock-Out -->
+                    <div id="clockedInVerifiedBanner" style="display:none; text-align:center; padding:1.25rem 1rem; margin-bottom:1.1rem; border-radius:12px; background:rgba(16, 185, 129, 0.12); border:1.5px solid #10B981;">
+                        <div style="font-size:1.6rem; margin-bottom:0.25rem;">✅</div>
+                        <h3 id="clockedInBannerTitle" style="color:#34D399; font-size:1.08rem; margin-bottom:0.2rem;">Clock-In Completed</h3>
                         <p id="clockedInBannerSub" style="font-size:0.82rem; color:var(--text-secondary);">Your attendance and face verification have been recorded for today.</p>
                     </div>
 
@@ -143,13 +131,13 @@
                         </div>
                     </div>
 
-                    <!-- Clock In / Clock Out Buttons -->
+                    <!-- Clock In / Clock Out Buttons (Open Live Face Verification Modal On Demand) -->
                     <div style="display:grid; grid-template-columns: 1fr 1fr; gap:0.75rem;" id="attendanceActionButtonsWrapper">
-                        <button type="button" class="btn btn-primary btn-lg" id="btnClockIn" onclick="captureAndSubmitAttendance('clock_in')">
-                            📸 Clock In
+                        <button type="button" class="btn btn-primary btn-lg" id="btnClockIn" onclick="openFaceVerification('clock_in')">
+                            Clock In
                         </button>
-                        <button type="button" class="btn btn-gold btn-lg" id="btnClockOut" onclick="captureAndSubmitAttendance('clock_out')">
-                            📸 Clock Out
+                        <button type="button" class="btn btn-gold btn-lg" id="btnClockOut" onclick="openFaceVerification('clock_out')">
+                            Clock Out
                         </button>
                     </div>
 
@@ -157,6 +145,29 @@
                 </div>
             </div>
         </section>
+
+        <!-- ON-DEMAND LIVE FACE VERIFICATION MODAL (OPENS ONLY WHEN CLICKING CLOCK IN OR CLOCK OUT) -->
+        <div class="modal-backdrop" id="faceVerificationModal">
+            <div class="modal-card" style="max-width: 460px;">
+                <div class="card-header" style="margin-bottom:1rem; padding-bottom:0.75rem;">
+                    <div>
+                        <h3 class="card-title" id="faceModalTitle">Face Verification</h3>
+                        <p style="font-size:0.76rem; color:var(--text-muted);" id="faceModalSub">Position your face in the camera and tap Snap to confirm.</p>
+                    </div>
+                    <button type="button" class="btn btn-outline btn-sm" onclick="closeFaceVerification()" aria-label="Close" style="padding:0.35rem 0.7rem; font-size:1.15rem; line-height:1;">&times;</button>
+                </div>
+
+                <div class="camera-stage" style="margin-bottom:1rem;">
+                    <span class="camera-overlay-badge" id="cameraLiveStatus">📷 Live Front Camera</span>
+                    <video id="liveSelfieVideo" autoplay playsinline muted></video>
+                    <canvas id="selfieCaptureCanvas" width="480" height="360" style="display:none;"></canvas>
+                </div>
+
+                <button type="button" class="btn btn-primary btn-lg" id="confirmSnapBtn" style="width:100%;" onclick="confirmSnapAttendance()">
+                    📸 Snap &amp; Confirm Clock-In
+                </button>
+            </div>
+        </div>
 
         <!-- ================================================================== -->
         <!-- SECTION 2: DAILY REPORTS                                           -->
@@ -466,18 +477,6 @@
                 blockedPanel.style.display = "none";
                 unlockedPanel.style.display = "block";
                 btnWrapper.style.display = "grid";
-
-                const store = getLocalStore();
-                const todayDate = new Date().toISOString().split("T")[0];
-                const alreadyClockedInToday = (store.attendance || []).some(
-                    a => a.matric_number === currentStudent.matric_number && a.attendance_date === todayDate
-                );
-
-                if (alreadyClockedInToday) {
-                    stopLiveFrontCamera();
-                } else if (activeSectionKey === "clock") {
-                    startLiveFrontCamera();
-                }
             } else {
                 banner.className = "geofence-banner blocked";
                 badge.className = "badge badge-danger";
@@ -567,6 +566,65 @@
             ctx.fillText(`Dist: ${currentDistanceMeters.toFixed(1)}m | ${new Date().toLocaleString()}`, 12, h - 14);
 
             return canvas.toDataURL("image/png");
+        }
+
+        let pendingClockAction = null;
+
+        async function openFaceVerification(actionType) {
+            if (currentDistanceMeters > Number(currentStudent.geofence_radius || 100)) {
+                showToast("Blocked: You are outside the 100-meter office geofence!", "error");
+                return;
+            }
+
+            if (actionType === "clock_out") {
+                const store = getLocalStore();
+                const todayDate = new Date().toISOString().split("T")[0];
+                const hasClockIn = (store.attendance || []).some(
+                    a => a.matric_number === currentStudent.matric_number && a.attendance_date === todayDate
+                );
+                if (!hasClockIn) {
+                    showToast("Please Clock In first before Clocking Out today.", "warning");
+                    return;
+                }
+            }
+
+            pendingClockAction = actionType;
+            const titleEl = document.getElementById("faceModalTitle");
+            const subEl = document.getElementById("faceModalSub");
+            const confirmBtn = document.getElementById("confirmSnapBtn");
+
+            if (actionType === "clock_in") {
+                titleEl.textContent = "Face Verification — Clock In";
+                subEl.textContent = "Look at the front camera and tap below to snap your Clock-In selfie.";
+                confirmBtn.className = "btn btn-primary btn-lg";
+                confirmBtn.textContent = "📸 Snap & Confirm Clock-In";
+            } else {
+                titleEl.textContent = "Face Verification — Clock Out";
+                subEl.textContent = "Look at the front camera and tap below to snap your Clock-Out selfie.";
+                confirmBtn.className = "btn btn-gold btn-lg";
+                confirmBtn.textContent = "📸 Snap & Confirm Clock-Out";
+            }
+            confirmBtn.disabled = false;
+
+            document.getElementById("faceVerificationModal").classList.add("show");
+            await startLiveFrontCamera();
+        }
+
+        function closeFaceVerification() {
+            pendingClockAction = null;
+            stopLiveFrontCamera();
+            document.getElementById("faceVerificationModal").classList.remove("show");
+        }
+
+        async function confirmSnapAttendance() {
+            if (!pendingClockAction) return;
+            const actionType = pendingClockAction;
+            const confirmBtn = document.getElementById("confirmSnapBtn");
+            confirmBtn.disabled = true;
+            confirmBtn.textContent = "📸 Snapping & Saving...";
+
+            await captureAndSubmitAttendance(actionType);
+            closeFaceVerification();
         }
 
         async function captureAndSubmitAttendance(actionType) {
@@ -779,27 +837,23 @@
             const todayRec = myAtt.find(a => a.attendance_date === todayDate);
             const btnIn = document.getElementById("btnClockIn");
             const btnOut = document.getElementById("btnClockOut");
-            const faceBox = document.getElementById("faceVerificationBox");
             const verifiedBanner = document.getElementById("clockedInVerifiedBanner");
             const bannerTitle = document.getElementById("clockedInBannerTitle");
             const bannerSub = document.getElementById("clockedInBannerSub");
 
             if (todayRec) {
-                // Hide and turn off face verification camera immediately once Clocked In
-                if (faceBox) faceBox.style.display = "none";
-                stopLiveFrontCamera();
                 if (verifiedBanner) verifiedBanner.style.display = "block";
 
                 document.getElementById("todayClockInLabel").innerHTML = `<span style="color:#34D399;">${todayRec.clock_in_time} (${todayRec.clock_in_status})</span>`;
                 btnIn.disabled = true;
-                btnIn.textContent = "✅ Clock-In";
+                btnIn.textContent = "✅ Clocked In";
 
                 if (todayRec.clock_out_time) {
                     if (bannerTitle) bannerTitle.textContent = "Clock-In & Clock-Out Completed";
                     if (bannerSub) bannerSub.textContent = `Signed in at ${todayRec.clock_in_time} and signed out at ${todayRec.clock_out_time}.`;
                     document.getElementById("todayClockOutLabel").innerHTML = `<span style="color:#34D399;">${todayRec.clock_out_time}</span>`;
                     btnOut.disabled = true;
-                    btnOut.textContent = "✅ Shift Done";
+                    btnOut.textContent = "✅ Clocked Out";
                 } else {
                     if (bannerTitle) bannerTitle.textContent = "Clock-In Recorded";
                     if (bannerSub) bannerSub.textContent = `Verified at ${todayRec.clock_in_time} (${todayRec.clock_in_status}). Tap Clock Out when your shift ends.`;
@@ -808,12 +862,11 @@
                     btnOut.textContent = "Clock Out";
                 }
             } else {
-                if (faceBox) faceBox.style.display = "block";
                 if (verifiedBanner) verifiedBanner.style.display = "none";
                 document.getElementById("todayClockInLabel").textContent = "Not clocked in";
                 document.getElementById("todayClockOutLabel").textContent = "Not clocked out";
                 btnIn.disabled = false;
-                btnIn.textContent = "📸 Clock In";
+                btnIn.textContent = "Clock In";
                 btnOut.disabled = false;
                 btnOut.textContent = "Clock Out";
             }
