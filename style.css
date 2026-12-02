@@ -92,20 +92,7 @@ a {
 }
 
 .mouau-crest {
-    min-width: 58px;
-    height: 44px;
-    padding: 0 0.65rem;
-    border-radius: 12px;
-    background: linear-gradient(135deg, var(--accent-blue), var(--accent-cyan));
-    color: #ffffff;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-weight: 800;
-    font-size: 0.78rem;
-    letter-spacing: 0.03em;
-    flex-shrink: 0;
-    box-shadow: 0 4px 15px rgba(37, 99, 235, 0.4);
+    display: none !important;
 }
 
 .mouau-title-group h1 {
@@ -252,15 +239,22 @@ a {
 /* ============================================================================
    LANDING PAGE HERO & FEATURE CARDS (index.html)
    ============================================================================ */
+.landing-main-viewport {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: calc(100vh - 70px);
+    padding: 1.5rem 1.25rem;
+}
+
 .landing-hero-section {
-    max-width: 960px;
-    margin: 4rem auto 3rem auto;
-    padding: 0 1.5rem;
+    max-width: 780px;
+    margin: 0 auto;
     text-align: center;
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 1.4rem;
+    gap: 1.15rem;
 }
 
 .hero-badge-pill {
@@ -270,14 +264,15 @@ a {
     background: rgba(56, 189, 248, 0.1);
     border: 1px solid rgba(56, 189, 248, 0.3);
     color: var(--accent-cyan);
-    padding: 0.42rem 1.1rem;
+    padding: 0.36rem 0.95rem;
     border-radius: 999px;
-    font-size: 0.8rem;
+    font-size: 0.75rem;
     font-weight: 700;
+    letter-spacing: 0.04em;
 }
 
 .landing-hero-title {
-    font-size: 3.1rem;
+    font-size: 2.75rem;
     font-weight: 800;
     line-height: 1.18;
     letter-spacing: -0.02em;
@@ -291,19 +286,27 @@ a {
 }
 
 .landing-hero-subtitle {
-    font-size: 1.08rem;
+    font-size: 1rem;
     color: var(--text-secondary);
-    max-width: 700px;
-    line-height: 1.65;
+    max-width: 600px;
+    line-height: 1.6;
 }
 
 .landing-cta-group {
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 1rem;
-    flex-wrap: wrap;
+    gap: 0.85rem;
+    width: 100%;
+    max-width: 400px;
     margin-top: 0.5rem;
+}
+
+.landing-cta-group .btn {
+    flex: 1;
+    padding: 0.9rem 1.2rem;
+    font-size: 0.95rem;
+    border-radius: 12px;
 }
 
 .landing-cards-grid {
@@ -885,8 +888,23 @@ textarea.form-control {
 }
 
 @media (max-width: 768px) {
+    .landing-main-viewport {
+        min-height: calc(100vh - 64px);
+        padding: 1.25rem 1.1rem;
+    }
     .landing-hero-title {
-        font-size: 2.2rem;
+        font-size: 1.95rem;
+        line-height: 1.22;
+    }
+    .landing-hero-subtitle {
+        font-size: 0.9rem;
+        line-height: 1.55;
+    }
+    .landing-cta-group {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 0.75rem;
+        width: 100%;
     }
     .container {
         padding: 1rem 0.85rem;

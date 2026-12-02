@@ -10,35 +10,30 @@
     <script src="config.js"></script>
 </head>
 <body>
-    <!-- TOP UNIVERSITY BAR -->
-    <header class="mouau-topbar">
-        <div class="mouau-brand">
-            <div class="mouau-crest">MOUAU</div>
-            <div class="mouau-title-group">
-                <h1>Michael Okpara University of Agriculture, Umudike</h1>
-                <p>DEPARTMENT OF COMPUTER SCIENCE &bull; SIWES TRACKING PORTAL</p>
+    <!-- TOP UNIVERSITY BAR (SINGLE COMPACT ROW ON MOBILE) -->
+    <header class="student-topbar">
+        <div class="student-topbar-left">
+            <div style="min-width:0;">
+                <div class="student-topbar-title">MOUAU SIWES Portal</div>
+                <div class="student-topbar-sub">DEPT. OF COMPUTER SCIENCE</div>
             </div>
         </div>
-        <nav class="topbar-nav">
-            <button type="button" class="btn btn-outline-light btn-sm" onclick="openAuthModal('login')">Sign In</button>
-            <button type="button" class="btn btn-primary btn-sm" onclick="openAuthModal('register')">Sign Up</button>
-            <a href="admin-login.html" class="btn btn-gold btn-sm">Admin Portal</a>
-        </nav>
+        <a href="admin-login.html" class="btn btn-gold btn-sm">Admin Portal</a>
     </header>
 
     <!-- ====================================================================== -->
-    <!-- CLEAN LANDING PAGE HERO (ONLY SIGN IN & SIGN UP BUTTONS)               -->
+    <!-- CLEAN MOBILE-FIRST LANDING PAGE HERO (FITS 100% ON ONE PHONE SCREEN)   -->
     <!-- ====================================================================== -->
-    <main style="display:flex; align-items:center; justify-content:center; min-height: calc(100vh - 84px);">
-        <section class="landing-hero-section" style="margin: 0 auto;">
+    <main class="landing-main-viewport">
+        <section class="landing-hero-section">
             <div class="hero-badge-pill">
-                <span>MICHAEL OKPARA UNIVERSITY OF AGRICULTURE, UMUDIKE</span>
+                <span>MOUAU &bull; COMPUTER SCIENCE</span>
             </div>
             <h2 class="landing-hero-title">
                 Smart Geofenced <span>SIWES Attendance &amp; Digital Logbook</span>
             </h2>
             <p class="landing-hero-subtitle">
-                The official Industrial Training supervision platform for Computer Science students of Michael Okpara University of Agriculture, Umudike (MOUAU). Verify daily workplace attendance within a 100-meter GPS perimeter, capture live front-camera selfies, and submit daily and weekly logbooks online.
+                Verify daily workplace attendance within a 100m GPS perimeter, capture live front-camera selfies, and submit daily &amp; weekly logbooks online.
             </p>
 
             <!-- MAIN SIGN IN & SIGN UP BUTTONS -->
@@ -282,6 +277,22 @@
 
     <script>
         let officeGpsCaptured = false;
+
+        function toggleLandingMenu() {
+            const drawer = document.getElementById("landingMenuDrawer");
+            const backdrop = document.getElementById("landingMenuBackdrop");
+            if (drawer.classList.contains("show")) {
+                closeLandingMenu();
+            } else {
+                drawer.classList.add("show");
+                backdrop.classList.add("show");
+            }
+        }
+
+        function closeLandingMenu() {
+            document.getElementById("landingMenuDrawer").classList.remove("show");
+            document.getElementById("landingMenuBackdrop").classList.remove("show");
+        }
 
         function openAuthModal(mode = "login") {
             const modal = document.getElementById("authModalBackdrop");
