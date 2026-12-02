@@ -3,7 +3,13 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>MOUAU SIWES — Department Admin Portal</title>
+    <title>SIWES Portal — Department Admin Dashboard</title>
+    <!-- Strict Admin Route Guard: Block direct URL access unless authenticated -->
+    <script>
+        if (localStorage.getItem("mouau_admin_authenticated") !== "true") {
+            window.location.replace("admin-login.html");
+        }
+    </script>
     <link rel="stylesheet" href="style.css">
     <!-- Supabase JS v2, Chart.js & jsPDF via CDN -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -11,7 +17,6 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
     <script src="config.js"></script>
     <style>
-        /* Clean Top Navigation Tabs for the 4 Separate Sections */
         .admin-nav-tabs {
             display: flex;
             gap: 0.65rem;
@@ -68,23 +73,20 @@
             </div>
         </div>
         <nav class="topbar-nav">
-            <!-- LIVE NOTIFICATION BELL (target_role: 'admin') -->
             <button type="button" class="notif-bell-btn" onclick="openAdminNotifModal()">
                 <span>🔔 Notifications</span>
                 <span class="notif-count-pill" id="adminUnreadBadge">0</span>
             </button>
-            <button type="button" class="btn btn-outline-light btn-sm" onclick="refreshAdminData()">
-                🔄 Refresh Data
+            <button type="button" class="btn btn-outline-light btn-sm" onclick="refreshAdminData(true)">
+                🔄 Sync Data
             </button>
-            <a href="index.html" class="btn btn-outline-light btn-sm">Student Portal</a>
+            <a href="index.html" class="btn btn-outline-light btn-sm">Home Page</a>
             <button type="button" class="btn btn-danger btn-sm" onclick="logoutAdmin()">Sign Out</button>
         </nav>
     </header>
 
     <main class="container">
-        <!-- ================================================================== -->
-        <!-- TOP NAVIGATION TABS FOR THE 4 SEPARATE SECTIONS                    -->
-        <!-- ================================================================== -->
+        <!-- TOP NAVIGATION TABS FOR THE 4 SEPARATE SECTIONS -->
         <div class="admin-nav-tabs">
             <button type="button" class="admin-nav-tab active" id="tabBtnSection1" onclick="switchAdminSection(1)">
                 <span>📊 1. Overview &amp; Analytics</span>
@@ -104,7 +106,6 @@
         <!-- SECTION 1: OVERVIEW & ANALYTICS                                    -->
         <!-- ================================================================== -->
         <section class="admin-section-panel active" id="adminSection1">
-            <!-- Top Summary Cards -->
             <div class="stats-grid">
                 <div class="stat-card">
                     <span class="stat-label">Total Registered Interns</span>
@@ -124,7 +125,7 @@
                 <div class="stat-card danger">
                     <span class="stat-label">Geofence Alert Flags</span>
                     <div class="stat-value" id="statGeofenceFlags">0</div>
-                    <div class="stat-sub">Late / Unread Registration Alerts</div>
+                    <div class="stat-sub">Unread Registration &amp; GPS Alerts</div>
                 </div>
             </div>
 
@@ -132,7 +133,7 @@
             <div class="card" style="margin-bottom: 1.5rem;">
                 <div class="card-header">
                     <div>
-                        <h2 class="card-title">🔔 Live Registration &amp; Activity Alerts (`target_role: 'admin'`)</h2>
+                        <h2 class="card-title">🔔 Live Registration &amp; Activity Alerts</h2>
                         <p style="font-size:0.8rem; color:var(--text-secondary); margin-top:2px;">
                             Unread alerts appear whenever a new student registers or clocks in. Export official department reports anytime.
                         </p>
@@ -153,7 +154,7 @@
             </div>
 
             <!-- Chart.js Visual Graphs -->
-            <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 1.5rem;">
+            <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 1.5rem;">
                 <div class="card">
                     <div class="card-header">
                         <h3 class="card-title">⏰ Attendance Punctuality (On-Time vs. Late)</h3>
@@ -183,10 +184,20 @@
                     <div>
                         <h2 class="card-title">🎓 Section 2: Intern Registration Table</h2>
                         <p style="font-size:0.82rem; color:var(--text-secondary); margin-top:2px;">
-                            Complete directory of all registered SIWES interns, their locked on-site office GPS coordinates, and their industry supervisors.
+                            Directory of all registered SIWES interns, clickable Google Maps office GPS coordinates, and industry supervisors.
                         </p>
                     </div>
                     <span class="badge badge-success" id="regTableCountBadge">0 Registered Interns</span>
+                </div>
+
+                <!-- Search & Filter Bar -->
+                <div class="table-toolbar">
+                    <input type="text" id="internSearchInput" class="table-search-input" placeholder="🔍 Search by name, matric number, company, or supervisor..." oninput="renderInternsTableOnly()">
+                    <select id="internLevelFilter" class="table-filter-select" onchange="renderInternsTableOnly()">
+                        <option value="ALL">All Levels</option>
+                        <option value="300 Level">300 Level</option>
+                        <option value="400 Level">400 Level</option>
+                    </select>
                 </div>
 
                 <div class="table-responsive">
@@ -199,9 +210,10 @@
                                 <th>Level</th>
                                 <th>IT Company Name</th>
                                 <th>Office Street Address</th>
-                                <th>Locked Office GPS Coordinates</th>
-                                <th>Industry Supervisor Name</th>
-                                <th>Industry Supervisor Phone</th>
+                                <th>Locked Office GPS</th>
+                                <th>Industry Supervisor</th>
+                                <th>Supervisor Phone</th>
+                                <th>Manage</th>
                             </tr>
                         </thead>
                         <tbody id="internRegistrationTableBody"></tbody>
@@ -223,6 +235,16 @@
                         </p>
                     </div>
                     <span class="badge badge-warning" id="attTableCountBadge">0 Attendance Records</span>
+                </div>
+
+                <!-- Search & Punctuality Filter Bar -->
+                <div class="table-toolbar">
+                    <input type="text" id="attSearchInput" class="table-search-input" placeholder="🔍 Search by student name, matric number, or date..." oninput="renderAttendanceTableOnly()">
+                    <select id="attStatusFilter" class="table-filter-select" onchange="renderAttendanceTableOnly()">
+                        <option value="ALL">All Punctuality</option>
+                        <option value="On-Time">On-Time Only</option>
+                        <option value="Late">Late Only</option>
+                    </select>
                 </div>
 
                 <div class="table-responsive">
@@ -249,6 +271,16 @@
         <!-- SECTION 4: DAILY LOGBOOK & WEEKLY REPORTS FEED                     -->
         <!-- ================================================================== -->
         <section class="admin-section-panel" id="adminSection4">
+            <!-- Shared Search & Status Filter Bar -->
+            <div class="table-toolbar">
+                <input type="text" id="logsSearchInput" class="table-search-input" placeholder="🔍 Search daily logs &amp; weekly reports by student, matric, or tools..." oninput="renderLogsAndWeeklyTablesOnly()">
+                <select id="logsStatusFilter" class="table-filter-select" onchange="renderLogsAndWeeklyTablesOnly()">
+                    <option value="ALL">All Statuses</option>
+                    <option value="Pending">Pending Only</option>
+                    <option value="Verified">Verified Only</option>
+                </select>
+            </div>
+
             <!-- TABLE A: DAILY LOGBOOK FEED -->
             <div class="card" style="margin-bottom: 1.75rem;">
                 <div class="card-header">
@@ -309,9 +341,7 @@
         </section>
     </main>
 
-    <!-- ====================================================================== -->
-    <!-- MODAL 1: LIVE SELFIE FULL-SIZE VIEWER MODAL                            -->
-    <!-- ====================================================================== -->
+    <!-- MODAL 1: LIVE SELFIE FULL-SIZE VIEWER -->
     <div class="modal-backdrop" id="selfieViewerModal">
         <div class="modal-card" style="max-width: 520px; text-align:center;">
             <div class="card-header">
@@ -323,13 +353,11 @@
         </div>
     </div>
 
-    <!-- ====================================================================== -->
-    <!-- MODAL 2: ADMIN NOTIFICATION BELL MODAL                                 -->
-    <!-- ====================================================================== -->
+    <!-- MODAL 2: ADMIN NOTIFICATION BELL MODAL -->
     <div class="modal-backdrop" id="adminNotifModal">
         <div class="modal-card" style="max-width: 620px;">
             <div class="card-header">
-                <h3 class="card-title">🔔 Admin Notification Center (`target_role: 'admin'`)</h3>
+                <h3 class="card-title">🔔 Admin Notification Center</h3>
                 <div style="display:flex; gap:0.5rem;">
                     <button type="button" class="btn btn-primary btn-sm" onclick="markAllAdminNotifsRead()">Mark All Read</button>
                     <button type="button" class="btn btn-outline btn-sm" onclick="closeAdminNotifModal()">&times; Close</button>
@@ -339,12 +367,30 @@
         </div>
     </div>
 
+    <!-- MODAL 3: DELETE INTERN CONFIRMATION MODAL -->
+    <div class="modal-backdrop" id="deleteConfirmModal">
+        <div class="modal-card" style="max-width: 440px;">
+            <div class="card-header">
+                <h3 class="card-title" style="color:#F87171;">⚠️ Confirm Intern Removal</h3>
+                <button type="button" class="btn btn-outline btn-sm" onclick="closeDeleteModal()">&times;</button>
+            </div>
+            <p style="font-size:0.88rem; color:var(--text-secondary); margin-bottom:1.25rem;" id="deleteConfirmText">
+                Are you sure you want to remove this intern and their attendance/logbook records?
+            </p>
+            <div style="display:flex; gap:0.75rem; justify-content:flex-end;">
+                <button type="button" class="btn btn-outline btn-sm" onclick="closeDeleteModal()">Cancel</button>
+                <button type="button" class="btn btn-danger btn-sm" id="confirmDeleteBtn" onclick="executeDeleteIntern()">Yes, Delete Intern</button>
+            </div>
+        </div>
+    </div>
+
     <script>
         let chartPunctualityInstance = null;
         let chartLogbookInstance = null;
+        let pendingDeleteMatric = null;
 
         document.addEventListener("DOMContentLoaded", async () => {
-            await refreshAdminData();
+            await refreshAdminData(false);
         });
 
         function switchAdminSection(sectionNum) {
@@ -365,9 +411,12 @@
             }
         }
 
-        async function refreshAdminData() {
+        async function refreshAdminData(showFeedback = false) {
             await syncAllTablesFromSupabase();
             renderAllAdminSections();
+            if (showFeedback) {
+                showToast("Synced latest records from database.", "success");
+            }
         }
 
         function findStudentName(matricNumber, studentsList) {
@@ -380,13 +429,10 @@
             const students = store.students || [];
             const attendance = store.attendance || [];
             const dailyLogs = store.daily_logs || [];
-            const weeklyReports = store.weekly_reports || [];
             const notifications = (store.notifications || []).filter(n => n.target_role === "admin" || n.target_role === "hod");
             const unreadNotifs = notifications.filter(n => !n.is_read);
 
-            // =================================================================
             // SECTION 1: OVERVIEW & ANALYTICS
-            // =================================================================
             document.getElementById("statTotalInterns").textContent = students.length;
             const uniqueCompanies = new Set(students.map(s => (s.company_name || "").trim().toLowerCase())).size;
             document.getElementById("statActiveCompanies").textContent = uniqueCompanies;
@@ -401,97 +447,147 @@
 
             renderAdminNotifications(notifications);
             renderAdminCharts(attendance, dailyLogs);
+            renderInternsTableOnly();
+            renderAttendanceTableOnly();
+            renderLogsAndWeeklyTablesOnly();
+        }
 
-            // =================================================================
-            // SECTION 2: INTERN REGISTRATION TABLE
-            // =================================================================
-            document.getElementById("regTableCountBadge").textContent = `${students.length} Registered Interns`;
+        // SECTION 2: INTERN REGISTRATION TABLE (WITH SEARCH + LEVEL FILTER + GOOGLE MAPS + DELETE)
+        function renderInternsTableOnly() {
+            const store = getLocalStore();
+            const students = store.students || [];
+            const query = (document.getElementById("internSearchInput")?.value || "").trim().toLowerCase();
+            const levelFilter = document.getElementById("internLevelFilter")?.value || "ALL";
+
+            const filtered = students.filter(s => {
+                const matchLevel = levelFilter === "ALL" || (s.level || "300 Level") === levelFilter;
+                const haystack = `${s.first_name} ${s.last_name} ${s.matric_number} ${s.company_name} ${s.office_address} ${s.industry_supervisor_name}`.toLowerCase();
+                return matchLevel && (!query || haystack.includes(query));
+            });
+
+            document.getElementById("regTableCountBadge").textContent = `${filtered.length} of ${students.length} Interns`;
             const regBody = document.getElementById("internRegistrationTableBody");
             regBody.innerHTML = "";
 
-            if (students.length === 0) {
-                regBody.innerHTML = `<tr><td colspan="9" style="text-align:center; padding:2rem; color:var(--text-muted);">No interns registered yet.</td></tr>`;
-            } else {
-                students.forEach(s => {
-                    const tr = document.createElement("tr");
-                    tr.innerHTML = `
-                        <td><strong style="color:#FFFFFF;">${s.first_name} ${s.last_name}</strong></td>
-                        <td><span class="badge badge-success" style="font-family:monospace;">${s.matric_number}</span></td>
-                        <td>${s.department || "Computer Science"}</td>
-                        <td>${s.level || "300 Level"}</td>
-                        <td><strong>${s.company_name}</strong></td>
-                        <td>${s.office_address}</td>
-                        <td>
-                            <span style="font-family:monospace; color:var(--accent-cyan); font-weight:700;">
-                                ${Number(s.office_lat).toFixed(6)}, ${Number(s.office_lon).toFixed(6)}
-                            </span>
-                        </td>
-                        <td>${s.industry_supervisor_name}</td>
-                        <td>${s.industry_supervisor_phone}</td>
-                    `;
-                    regBody.appendChild(tr);
-                });
+            if (filtered.length === 0) {
+                regBody.innerHTML = `<tr><td colspan="10" style="text-align:center; padding:2rem; color:var(--text-muted);">No matching interns found.</td></tr>`;
+                return;
             }
 
-            // =================================================================
-            // SECTION 3: ATTENDANCE & LIVE SELFIE RECORDS
-            // =================================================================
-            document.getElementById("attTableCountBadge").textContent = `${attendance.length} Attendance Records`;
+            filtered.forEach(s => {
+                const mapsUrl = getGoogleMapsUrl(s.office_lat, s.office_lon);
+                const fullName = `${s.first_name} ${s.last_name}`;
+                const tr = document.createElement("tr");
+                tr.innerHTML = `
+                    <td><strong style="color:#FFFFFF;">${fullName}</strong></td>
+                    <td><span class="badge badge-success" style="font-family:monospace;">${s.matric_number}</span></td>
+                    <td>${s.department || "Computer Science"}</td>
+                    <td>${s.level || "300 Level"}</td>
+                    <td><strong>${s.company_name}</strong></td>
+                    <td>${s.office_address}</td>
+                    <td>
+                        <a href="${mapsUrl}" target="_blank" rel="noopener noreferrer" class="maps-link-pill" title="Open Office Location on Google Maps">
+                            📍 ${Number(s.office_lat).toFixed(4)}, ${Number(s.office_lon).toFixed(4)} &nearr;
+                        </a>
+                    </td>
+                    <td>${s.industry_supervisor_name}</td>
+                    <td>${s.industry_supervisor_phone}</td>
+                    <td>
+                        <button type="button" class="btn btn-danger btn-sm" onclick="promptDeleteIntern('${s.matric_number}', '${fullName.replace(/'/g, "\\'")}')">Delete</button>
+                    </td>
+                `;
+                regBody.appendChild(tr);
+            });
+        }
+
+        // SECTION 3: ATTENDANCE & LIVE SELFIE RECORDS (WITH SEARCH + PUNCTUALITY FILTER)
+        function renderAttendanceTableOnly() {
+            const store = getLocalStore();
+            const students = store.students || [];
+            const attendance = store.attendance || [];
+            const query = (document.getElementById("attSearchInput")?.value || "").trim().toLowerCase();
+            const statusFilter = document.getElementById("attStatusFilter")?.value || "ALL";
+
+            const filtered = attendance.filter(a => {
+                const fullName = findStudentName(a.matric_number, students);
+                const matchStatus = statusFilter === "ALL" || a.clock_in_status === statusFilter;
+                const haystack = `${fullName} ${a.matric_number} ${a.attendance_date}`.toLowerCase();
+                return matchStatus && (!query || haystack.includes(query));
+            });
+
+            document.getElementById("attTableCountBadge").textContent = `${filtered.length} of ${attendance.length} Records`;
             const attBody = document.getElementById("attendanceSelfieTableBody");
             attBody.innerHTML = "";
 
-            if (attendance.length === 0) {
-                attBody.innerHTML = `<tr><td colspan="8" style="text-align:center; padding:2rem; color:var(--text-muted);">No attendance records submitted yet.</td></tr>`;
-            } else {
-                attendance.forEach(a => {
-                    const fullName = findStudentName(a.matric_number, students);
-                    const pBadge = a.clock_in_status === "On-Time" ? "badge-success" : "badge-warning";
-                    const distVal = a.clock_in_distance != null ? `${Number(a.clock_in_distance).toFixed(1)}m` : "--";
-
-                    const inSelfieBtn = a.clock_in_selfie_url
-                        ? `<div style="display:flex; align-items:center; gap:0.5rem;">
-                               <img src="${a.clock_in_selfie_url}" class="selfie-thumb" onclick="viewSelfieModal('${a.clock_in_selfie_url}', 'Clock-In Selfie — ${fullName} (${a.matric_number})', 'Date: ${a.attendance_date} | Time: ${a.clock_in_time} | GPS Distance: ${distVal}')">
-                               <button type="button" class="btn btn-outline btn-sm" onclick="viewSelfieModal('${a.clock_in_selfie_url}', 'Clock-In Selfie — ${fullName} (${a.matric_number})', 'Date: ${a.attendance_date} | Time: ${a.clock_in_time} | GPS Distance: ${distVal}')">View Selfie</button>
-                           </div>`
-                        : `<span style="color:var(--text-muted);">No Selfie</span>`;
-
-                    const outSelfieBtn = a.clock_out_selfie_url
-                        ? `<div style="display:flex; align-items:center; gap:0.5rem;">
-                               <img src="${a.clock_out_selfie_url}" class="selfie-thumb" onclick="viewSelfieModal('${a.clock_out_selfie_url}', 'Clock-Out Selfie — ${fullName} (${a.matric_number})', 'Date: ${a.attendance_date} | Time: ${a.clock_out_time}')">
-                               <button type="button" class="btn btn-outline btn-sm" onclick="viewSelfieModal('${a.clock_out_selfie_url}', 'Clock-Out Selfie — ${fullName} (${a.matric_number})', 'Date: ${a.attendance_date} | Time: ${a.clock_out_time}')">View Selfie</button>
-                           </div>`
-                        : `<span style="color:var(--text-muted);">--</span>`;
-
-                    const tr = document.createElement("tr");
-                    tr.innerHTML = `
-                        <td><strong>${a.attendance_date}</strong></td>
-                        <td>
-                            <strong style="color:#FFFFFF;">${fullName}</strong>
-                            <div style="font-size:0.75rem; font-family:monospace; color:var(--accent-cyan);">${a.matric_number}</div>
-                        </td>
-                        <td>${a.clock_in_time || "--"}</td>
-                        <td><span class="badge ${pBadge}">${a.clock_in_status || "--"}</span></td>
-                        <td><span class="badge badge-success">${distVal} (Within 100m)</span></td>
-                        <td>${a.clock_out_time || "--"}</td>
-                        <td>${inSelfieBtn}</td>
-                        <td>${outSelfieBtn}</td>
-                    `;
-                    attBody.appendChild(tr);
-                });
+            if (filtered.length === 0) {
+                attBody.innerHTML = `<tr><td colspan="8" style="text-align:center; padding:2rem; color:var(--text-muted);">No matching attendance records found.</td></tr>`;
+                return;
             }
 
-            // =================================================================
-            // SECTION 4: DAILY LOGBOOK & WEEKLY REPORTS FEED
-            // =================================================================
+            filtered.forEach(a => {
+                const fullName = findStudentName(a.matric_number, students);
+                const pBadge = a.clock_in_status === "On-Time" ? "badge-success" : "badge-warning";
+                const distVal = a.clock_in_distance != null ? `${Number(a.clock_in_distance).toFixed(1)}m` : "--";
+
+                const inSelfieBtn = a.clock_in_selfie_url
+                    ? `<div style="display:flex; align-items:center; gap:0.5rem;">
+                           <img src="${a.clock_in_selfie_url}" class="selfie-thumb" onclick="viewSelfieModal('${a.clock_in_selfie_url}', 'Clock-In Selfie — ${fullName} (${a.matric_number})', 'Date: ${a.attendance_date} | Time: ${a.clock_in_time} | GPS Distance: ${distVal}')">
+                           <button type="button" class="btn btn-outline btn-sm" onclick="viewSelfieModal('${a.clock_in_selfie_url}', 'Clock-In Selfie — ${fullName} (${a.matric_number})', 'Date: ${a.attendance_date} | Time: ${a.clock_in_time} | GPS Distance: ${distVal}')">View</button>
+                       </div>`
+                    : `<span style="color:var(--text-muted);">No Selfie</span>`;
+
+                const outSelfieBtn = a.clock_out_selfie_url
+                    ? `<div style="display:flex; align-items:center; gap:0.5rem;">
+                           <img src="${a.clock_out_selfie_url}" class="selfie-thumb" onclick="viewSelfieModal('${a.clock_out_selfie_url}', 'Clock-Out Selfie — ${fullName} (${a.matric_number})', 'Date: ${a.attendance_date} | Time: ${a.clock_out_time}')">
+                           <button type="button" class="btn btn-outline btn-sm" onclick="viewSelfieModal('${a.clock_out_selfie_url}', 'Clock-Out Selfie — ${fullName} (${a.matric_number})', 'Date: ${a.attendance_date} | Time: ${a.clock_out_time}')">View</button>
+                       </div>`
+                    : `<span style="color:var(--text-muted);">--</span>`;
+
+                const tr = document.createElement("tr");
+                tr.innerHTML = `
+                    <td><strong>${a.attendance_date}</strong></td>
+                    <td>
+                        <strong style="color:#FFFFFF;">${fullName}</strong>
+                        <div style="font-size:0.75rem; font-family:monospace; color:var(--accent-cyan);">${a.matric_number}</div>
+                    </td>
+                    <td>${a.clock_in_time || "--"}</td>
+                    <td><span class="badge ${pBadge}">${a.clock_in_status || "--"}</span></td>
+                    <td><span class="badge badge-success">${distVal} (Within 100m)</span></td>
+                    <td>${a.clock_out_time || "--"}</td>
+                    <td>${inSelfieBtn}</td>
+                    <td>${outSelfieBtn}</td>
+                `;
+                attBody.appendChild(tr);
+            });
+        }
+
+        // SECTION 4: DAILY LOGBOOK & WEEKLY REPORTS FEED (WITH SEARCH + STATUS FILTER)
+        function renderLogsAndWeeklyTablesOnly() {
+            const store = getLocalStore();
+            const students = store.students || [];
+            const dailyLogs = store.daily_logs || [];
+            const weeklyReports = store.weekly_reports || [];
+            const query = (document.getElementById("logsSearchInput")?.value || "").trim().toLowerCase();
+            const statusFilter = document.getElementById("logsStatusFilter")?.value || "ALL";
+
             // Table A: Daily Logbook Feed
-            document.getElementById("dailyLogCountBadge").textContent = `${dailyLogs.length} Daily Logs`;
+            const filteredLogs = dailyLogs.filter(l => {
+                const fullName = findStudentName(l.matric_number, students);
+                const isVerified = l.status === "Verified" || l.status === "Approved";
+                const normStatus = isVerified ? "Verified" : "Pending";
+                const matchStatus = statusFilter === "ALL" || normStatus === statusFilter;
+                const haystack = `${fullName} ${l.matric_number} ${l.work_description} ${l.tools_used} ${l.log_date}`.toLowerCase();
+                return matchStatus && (!query || haystack.includes(query));
+            });
+
+            document.getElementById("dailyLogCountBadge").textContent = `${filteredLogs.length} Daily Logs`;
             const logBody = document.getElementById("dailyLogbookFeedBody");
             logBody.innerHTML = "";
 
-            if (dailyLogs.length === 0) {
-                logBody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:2rem; color:var(--text-muted);">No daily logbook entries submitted yet.</td></tr>`;
+            if (filteredLogs.length === 0) {
+                logBody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:2rem; color:var(--text-muted);">No matching daily logbook entries found.</td></tr>`;
             } else {
-                dailyLogs.forEach(l => {
+                filteredLogs.forEach(l => {
                     const fullName = findStudentName(l.matric_number, students);
                     const isVerified = l.status === "Verified" || l.status === "Approved";
                     const stBadge = isVerified ? "badge-success" : "badge-warning";
@@ -520,14 +616,23 @@
             }
 
             // Table B: Weekly Progress Reports Feed
-            document.getElementById("weeklyReportCountBadge").textContent = `${weeklyReports.length} Weekly Reports`;
+            const filteredWeeks = weeklyReports.filter(w => {
+                const fullName = findStudentName(w.matric_number, students);
+                const isVerified = w.status === "Verified" || w.status === "Approved";
+                const normStatus = isVerified ? "Verified" : "Pending";
+                const matchStatus = statusFilter === "ALL" || normStatus === statusFilter;
+                const haystack = `${fullName} ${w.matric_number} week ${w.week_number} ${w.summary}`.toLowerCase();
+                return matchStatus && (!query || haystack.includes(query));
+            });
+
+            document.getElementById("weeklyReportCountBadge").textContent = `${filteredWeeks.length} Weekly Reports`;
             const weekBody = document.getElementById("weeklyReportsFeedBody");
             weekBody.innerHTML = "";
 
-            if (weeklyReports.length === 0) {
-                weekBody.innerHTML = `<tr><td colspan="5" style="text-align:center; padding:2rem; color:var(--text-muted);">No weekly progress reports submitted yet.</td></tr>`;
+            if (filteredWeeks.length === 0) {
+                weekBody.innerHTML = `<tr><td colspan="5" style="text-align:center; padding:2rem; color:var(--text-muted);">No matching weekly progress reports found.</td></tr>`;
             } else {
-                weeklyReports.forEach(w => {
+                filteredWeeks.forEach(w => {
                     const fullName = findStudentName(w.matric_number, students);
                     const isVerified = w.status === "Verified" || w.status === "Approved";
                     const stBadge = isVerified ? "badge-success" : "badge-warning";
@@ -554,6 +659,50 @@
             }
         }
 
+        // Delete Intern Confirmation Modal Flow
+        function promptDeleteIntern(matric, fullName) {
+            pendingDeleteMatric = matric;
+            document.getElementById("deleteConfirmText").innerHTML =
+                `Are you sure you want to permanently remove <strong>${fullName}</strong> (<code style="color:var(--accent-cyan);">${matric}</code>) and all of their attendance, selfie, and logbook records?`;
+            document.getElementById("deleteConfirmModal").classList.add("show");
+        }
+
+        function closeDeleteModal() {
+            pendingDeleteMatric = null;
+            document.getElementById("deleteConfirmModal").classList.remove("show");
+        }
+
+        async function executeDeleteIntern() {
+            if (!pendingDeleteMatric) return;
+            const matric = pendingDeleteMatric;
+            const btn = document.getElementById("confirmDeleteBtn");
+            btn.disabled = true;
+            btn.textContent = "Deleting...";
+
+            const store = getLocalStore();
+            store.students = store.students.filter(s => s.matric_number !== matric);
+            store.attendance = store.attendance.filter(a => a.matric_number !== matric);
+            store.daily_logs = store.daily_logs.filter(l => l.matric_number !== matric);
+            store.weekly_reports = store.weekly_reports.filter(w => w.matric_number !== matric);
+            store.notifications = store.notifications.filter(n => n.matric_number !== matric);
+            saveLocalStore(store);
+
+            if (supabaseClient) {
+                try {
+                    await supabaseClient.from("students").delete().eq("matric_number", matric);
+                    await supabaseClient.from("notifications").delete().eq("matric_number", matric);
+                } catch (e) {
+                    console.warn("Supabase delete note:", e.message);
+                }
+            }
+
+            btn.disabled = false;
+            btn.textContent = "Yes, Delete Intern";
+            closeDeleteModal();
+            renderAllAdminSections();
+            showToast(`Removed intern ${matric} successfully.`, "success");
+        }
+
         function renderAdminNotifications(notifications) {
             const inlineList = document.getElementById("inlineAdminNotifList");
             const modalList = document.getElementById("modalAdminNotifList");
@@ -572,7 +721,7 @@
                     <div style="display:flex; justify-content:space-between; align-items:center; gap:1rem; padding:0.75rem 1rem; border-radius:10px; background:${n.is_read ? 'rgba(255,255,255,0.03)' : 'rgba(37, 99, 235, 0.15)'}; border:1px solid ${n.is_read ? 'rgba(255,255,255,0.08)' : 'rgba(56, 189, 248, 0.35)'};">
                         <div>
                             <span class="badge ${n.is_read ? 'badge-success' : 'badge-warning'}" style="margin-right:8px;">
-                                ${n.is_read ? 'Read' : 'New Registration Alert'}
+                                ${n.is_read ? 'Read' : 'New Alert'}
                             </span>
                             <span style="font-size:0.86rem; color:#F8FAFC; font-weight:${n.is_read ? '500' : '700'};">${n.message}</span>
                         </div>
@@ -599,6 +748,7 @@
                 }
             }
             renderAllAdminSections();
+            showToast("All notifications marked as read.", "info");
         }
 
         async function markDailyLogVerified(matricNumber, logDate) {
@@ -621,6 +771,7 @@
                 }
             }
             renderAllAdminSections();
+            showToast(`Verified daily log for ${matricNumber} (${logDate}).`, "success");
         }
 
         async function markWeeklyReportVerified(matricNumber, weekNumber) {
@@ -642,6 +793,7 @@
                 }
             }
             renderAllAdminSections();
+            showToast(`Verified Week ${weekNumber} report for ${matricNumber}.`, "success");
         }
 
         function renderAdminCharts(attendance, dailyLogs) {
@@ -744,12 +896,13 @@
             document.body.appendChild(a);
             a.click();
             document.body.removeChild(a);
+            showToast("CSV Master Sheet exported!", "success");
         }
 
         // Download PDF Executive Report using jsPDF
         function exportExecutivePdf() {
             if (!window.jspdf || !window.jspdf.jsPDF) {
-                alert("jsPDF library is loading. Please try again.");
+                showToast("jsPDF library is loading. Please try again in a moment.", "warning");
                 return;
             }
             const { jsPDF } = window.jspdf;
@@ -798,6 +951,7 @@
             });
 
             doc.save(`MOUAU_SIWES_Executive_Report_${new Date().toISOString().split("T")[0]}.pdf`);
+            showToast("PDF Executive Report downloaded!", "success");
         }
 
         function logoutAdmin() {

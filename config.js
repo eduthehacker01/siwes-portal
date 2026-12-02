@@ -298,3 +298,84 @@ async function uploadSelfieToSupabase(dataUrl, matricNumber, type = "clock_in") 
         return dataUrl;
     }
 }
+
+// ============================================================================
+// PROFESSIONAL UI UTILITIES (TOASTS, PASSWORD TOGGLE, MAPS LINK & FAVICON)
+// ============================================================================
+
+/**
+ * Automatically injects a crisp SVG favicon on every page.
+ */
+(function injectPortalFavicon() {
+    if (typeof document === "undefined") return;
+    if (document.querySelector("link[rel='icon']")) return;
+    const svgIcon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#2563EB"/><stop offset="100%" stop-color="#38BDF8"/></linearGradient></defs><rect width="64" height="64" rx="16" fill="#0B1221"/><rect x="4" y="4" width="56" height="56" rx="13" fill="none" stroke="url(#g)" stroke-width="3"/><path d="M32 14c-8.3 0-15 6.7-15 15 0 11.2 15 22 15 22s15-10.8 15-22c0-8.3-6.7-15-15-15zm0 20.5a5.5 5.5 0 1 1 0-11 5.5 5.5 0 0 1 0 11z" fill="url(#g)"/></svg>`;
+    const link = document.createElement("link");
+    link.rel = "icon";
+    link.type = "image/svg+xml";
+    link.href = "data:image/svg+xml," + encodeURIComponent(svgIcon);
+    document.head.appendChild(link);
+})();
+
+/**
+ * Displays a sleek, non-blocking toast notification instead of raw browser alerts.
+ * @param {string} message - Message to display
+ * @param {'success'|'error'|'warning'|'info'} [type='info'] - Visual style
+ * @param {number} [duration=3800] - Auto-dismiss duration in ms
+ */
+function showToast(message, type = "info", duration = 3800) {
+    if (typeof document === "undefined") return;
+    let container = document.getElementById("siwesToastContainer");
+    if (!container) {
+        container = document.createElement("div");
+        container.id = "siwesToastContainer";
+        container.className = "toast-container";
+        document.body.appendChild(container);
+    }
+
+    const icons = {
+        success: "✓",
+        error: "✕",
+        warning: "!",
+        info: "i"
+    };
+
+    const toast = document.createElement("div");
+    toast.className = `toast-item toast-${type}`;
+    toast.innerHTML = `
+        <span class="toast-icon">${icons[type] || "i"}</span>
+        <span class="toast-msg">${message}</span>
+        <button type="button" class="toast-close" aria-label="Close">&times;</button>
+    `;
+
+    const dismiss = () => {
+        toast.classList.add("toast-exit");
+        setTimeout(() => toast.remove(), 220);
+    };
+
+    toast.querySelector(".toast-close").addEventListener("click", dismiss);
+    container.appendChild(toast);
+
+    setTimeout(dismiss, duration);
+}
+
+/**
+ * Toggles a password input between hidden ('password') and visible ('text').
+ */
+function togglePasswordVisibility(inputId, btnEl) {
+    const input = document.getElementById(inputId);
+    if (!input) return;
+    const isHidden = input.type === "password";
+    input.type = isHidden ? "text" : "password";
+    if (btnEl) {
+        btnEl.textContent = isHidden ? "Hide" : "Show";
+        btnEl.setAttribute("aria-label", isHidden ? "Hide password" : "Show password");
+    }
+}
+
+/**
+ * Builds a clean Google Maps URL for any latitude/longitude pair.
+ */
+function getGoogleMapsUrl(lat, lon) {
+    return `https://www.google.com/maps?q=${encodeURIComponent(Number(lat).toFixed(6))},${encodeURIComponent(Number(lon).toFixed(6))}`;
+}

@@ -89,7 +89,10 @@
                                 Forgot Password?
                             </a>
                         </div>
-                        <input type="password" id="loginPassword" class="form-control" placeholder="Enter your password" required>
+                        <div class="password-field-wrap">
+                            <input type="password" id="loginPassword" class="form-control" placeholder="Enter your password" required>
+                            <button type="button" class="password-toggle-btn" onclick="togglePasswordVisibility('loginPassword', this)">Show</button>
+                        </div>
                     </div>
 
                     <button type="submit" class="btn btn-primary btn-lg" style="width:100%; margin-top:0.5rem;" id="loginSubmitBtn">
@@ -129,25 +132,31 @@
                     <div class="form-grid">
                         <div class="form-group">
                             <label class="form-label" for="resetNewPassword">New Password *</label>
-                            <input
-                                type="password"
-                                id="resetNewPassword"
-                                class="form-control"
-                                placeholder="Minimum 6 characters"
-                                minlength="6"
-                                required
-                            >
+                            <div class="password-field-wrap">
+                                <input
+                                    type="password"
+                                    id="resetNewPassword"
+                                    class="form-control"
+                                    placeholder="Minimum 6 characters"
+                                    minlength="6"
+                                    required
+                                >
+                                <button type="button" class="password-toggle-btn" onclick="togglePasswordVisibility('resetNewPassword', this)">Show</button>
+                            </div>
                         </div>
                         <div class="form-group">
                             <label class="form-label" for="resetConfirmPassword">Confirm New Password *</label>
-                            <input
-                                type="password"
-                                id="resetConfirmPassword"
-                                class="form-control"
-                                placeholder="Re-enter new password"
-                                minlength="6"
-                                required
-                            >
+                            <div class="password-field-wrap">
+                                <input
+                                    type="password"
+                                    id="resetConfirmPassword"
+                                    class="form-control"
+                                    placeholder="Re-enter new password"
+                                    minlength="6"
+                                    required
+                                >
+                                <button type="button" class="password-toggle-btn" onclick="togglePasswordVisibility('resetConfirmPassword', this)">Show</button>
+                            </div>
                         </div>
                     </div>
 
@@ -216,7 +225,10 @@
                     <div class="form-grid">
                         <div class="form-group">
                             <label class="form-label" for="regPassword">Create Password *</label>
-                            <input type="password" id="regPassword" class="form-control" placeholder="Minimum 6 characters" minlength="6" required>
+                            <div class="password-field-wrap">
+                                <input type="password" id="regPassword" class="form-control" placeholder="Minimum 6 characters" minlength="6" required>
+                                <button type="button" class="password-toggle-btn" onclick="togglePasswordVisibility('regPassword', this)">Show</button>
+                            </div>
                         </div>
                         <div class="form-group">
                             <label class="form-label" for="regCompanyName">IT Company Name *</label>

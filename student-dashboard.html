@@ -402,7 +402,8 @@
             document.getElementById("profLevel").textContent = currentStudent.level || "300 Level";
             document.getElementById("profCompany").textContent = currentStudent.company_name;
             document.getElementById("profAddress").textContent = currentStudent.office_address;
-            document.getElementById("profGpsCoords").textContent = `${Number(currentStudent.office_lat).toFixed(6)}, ${Number(currentStudent.office_lon).toFixed(6)} (100m Radius)`;
+            const mapsUrl = getGoogleMapsUrl(currentStudent.office_lat, currentStudent.office_lon);
+            document.getElementById("profGpsCoords").innerHTML = `<a href="${mapsUrl}" target="_blank" rel="noopener noreferrer" class="maps-link-pill">📍 ${Number(currentStudent.office_lat).toFixed(6)}, ${Number(currentStudent.office_lon).toFixed(6)} &nearr;</a>`;
             document.getElementById("profSupervisor").textContent = `${currentStudent.industry_supervisor_name} (${currentStudent.industry_supervisor_phone})`;
 
             renderStudentDataLists();
@@ -552,7 +553,7 @@
 
         async function captureAndSubmitAttendance(actionType) {
             if (currentDistanceMeters > Number(currentStudent.geofence_radius || 100)) {
-                alert("Blocked: You are outside the 100-meter office geofence!");
+                showToast("Blocked: You are outside the 100-meter office geofence!", "error");
                 return;
             }
 
@@ -626,11 +627,13 @@
                 feedbackBox.style.background = "rgba(16, 185, 129, 0.16)";
                 feedbackBox.style.color = "#34D399";
                 feedbackBox.textContent = `✅ Clock-In Verified! (${punctualityStatus} at ${timeFormatted}, ${currentDistanceMeters.toFixed(1)}m)`;
+                showToast(`Clock-In Verified! (${punctualityStatus})`, "success");
             } else {
                 if (existingIdx === -1) {
                     feedbackBox.style.background = "rgba(239, 68, 68, 0.16)";
                     feedbackBox.style.color = "#F87171";
                     feedbackBox.textContent = "⚠️ Please Clock In first before Clocking Out today.";
+                    showToast("Please Clock In first before Clocking Out today.", "warning");
                     renderStudentDataLists();
                     return;
                 }
@@ -658,6 +661,7 @@
                 feedbackBox.style.background = "rgba(16, 185, 129, 0.16)";
                 feedbackBox.style.color = "#34D399";
                 feedbackBox.textContent = `✅ Clock-Out Verified at ${timeFormatted} (${currentDistanceMeters.toFixed(1)}m)`;
+                showToast(`Clock-Out Verified at ${timeFormatted}!`, "success");
             }
 
             renderStudentDataLists();
@@ -701,7 +705,7 @@
             btn.disabled = false;
             btn.textContent = "Submit Daily Report";
             renderStudentDataLists();
-            alert("Daily Report submitted successfully!");
+            showToast("Daily Report submitted successfully!", "success");
         }
 
         async function submitWeeklyReport(event) {
@@ -743,7 +747,7 @@
             btn.disabled = false;
             btn.textContent = "Submit Weekly Report";
             renderStudentDataLists();
-            alert(`Week ${weekNum} Progress Report submitted!`);
+            showToast(`Week ${weekNum} Progress Report submitted!`, "success");
         }
 
         function renderStudentDataLists() {
