@@ -1,0 +1,26 @@
+{
+  "name": "MOUAU SIWES Portal",
+  "short_name": "SIWES Portal",
+  "description": "Geofenced SIWES Attendance & Digital Logbook Management System — Department of Computer Science, MOUAU",
+  "start_url": "/index.html",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0B1221",
+  "theme_color": "#0B1221",
+  "categories": ["education", "productivity"],
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

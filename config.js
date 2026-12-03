@@ -404,3 +404,119 @@ function togglePasswordVisibility(inputId, btnEl) {
 function getGoogleMapsUrl(lat, lon) {
     return `https://www.google.com/maps?q=${encodeURIComponent(Number(lat).toFixed(6))},${encodeURIComponent(Number(lon).toFixed(6))}`;
 }
+
+// ============================================================================
+// PWA SERVICE WORKER & "ADD TO HOME SCREEN" INSTALL BANNER
+// ============================================================================
+(function initSiwesPwa() {
+    if (typeof window === "undefined") return;
+
+    // 1. Register Service Worker for PWA installability (Android/Desktop Chrome & Edge)
+    if ("serviceWorker" in navigator) {
+        window.addEventListener("load", () => {
+            navigator.serviceWorker.register("/sw.js").catch(() => {});
+        });
+    }
+
+    // Do not show install banner if already running as an installed standalone app
+    const isStandalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+    if (isStandalone) return;
+    if (sessionStorage.getItem("mouau_pwa_banner_dismissed") === "1") return;
+
+    let deferredPrompt = null;
+    const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
+    const isSafari = /^((?!chrome|android).)*safari/i.test(navigator.userAgent);
+
+    function renderInstallBanner(mode) {
+        if (document.getElementById("siwesPwaInstallBanner")) return;
+        // Only show on student landing & student dashboard to keep Admin Portal minimal
+        const path = (window.location.pathname || "").toLowerCase();
+        if (path.includes("admin")) return;
+
+        const bar = document.createElement("div");
+        bar.id = "siwesPwaInstallBanner";
+        bar.style.cssText = [
+            "position:fixed",
+            "bottom:14px",
+            "left:50%",
+            "transform:translateX(-50%)",
+            "z-index:9998",
+            "width:calc(100% - 24px)",
+            "max-width:440px",
+            "background:#111C33",
+            "border:1px solid rgba(56, 189, 248, 0.35)",
+            "border-radius:12px",
+            "padding:0.75rem 0.9rem",
+            "display:flex",
+            "align-items:center",
+            "justify-content:space-between",
+            "gap:0.7rem",
+            "box-shadow:0 12px 30px rgba(0, 0, 0, 0.45)",
+            "font-family:Inter, -apple-system, BlinkMacSystemFont, sans-serif",
+            "color:#F8FAFC"
+        ].join(";");
+
+        const subtitle = mode === "ios"
+            ? "Tap Share (↑) then 'Add to Home Screen'"
+            : "Install SIWES Portal for full-screen mobile access";
+
+        bar.innerHTML = `
+            <div style="display:flex; align-items:center; gap:0.65rem; min-width:0;">
+                <img src="icons/icon-192.png" alt="SIWES App" style="width:36px; height:36px; border-radius:8px; flex-shrink:0;">
+                <div style="min-width:0;">
+                    <div style="font-size:0.84rem; font-weight:700; color:#FFFFFF;">Install SIWES App</div>
+                    <div style="font-size:0.73rem; color:#94A3B8; line-height:1.3;">${subtitle}</div>
+                </div>
+            </div>
+            <div style="display:flex; align-items:center; gap:0.4rem; flex-shrink:0;">
+                ${mode === "native" ? `<button type="button" id="siwesPwaInstallBtn" style="background:#16A34A; color:#FFFFFF; border:none; border-radius:7px; padding:0.42rem 0.78rem; font-size:0.78rem; font-weight:700; cursor:pointer;">Install</button>` : ""}
+                <button type="button" id="siwesPwaDismissBtn" aria-label="Dismiss" style="background:transparent; color:#94A3B8; border:none; font-size:1.2rem; line-height:1; cursor:pointer; padding:0.2rem 0.35rem;">&times;</button>
+            </div>
+        `;
+
+        document.body.appendChild(bar);
+
+        const dismissBtn = document.getElementById("siwesPwaDismissBtn");
+        if (dismissBtn) {
+            dismissBtn.addEventListener("click", () => {
+                sessionStorage.setItem("mouau_pwa_banner_dismissed", "1");
+                bar.remove();
+            });
+        }
+
+        const installBtn = document.getElementById("siwesPwaInstallBtn");
+        if (installBtn) {
+            installBtn.addEventListener("click", async () => {
+                if (!deferredPrompt) return;
+                deferredPrompt.prompt();
+                try {
+                    const choice = await deferredPrompt.userChoice;
+                    if (choice && choice.outcome === "accepted") {
+                        showToast("SIWES Portal installed to your Home Screen!", "success");
+                    }
+                } catch (e) {}
+                deferredPrompt = null;
+                bar.remove();
+            });
+        }
+    }
+
+    // Native Android / Desktop Chrome & Edge install prompt
+    window.addEventListener("beforeinstallprompt", (e) => {
+        e.preventDefault();
+        deferredPrompt = e;
+        renderInstallBanner("native");
+    });
+
+    // iPhone / iPad Safari gentle Add-to-Home-Screen banner
+    if (isIos && isSafari) {
+        window.addEventListener("load", () => {
+            setTimeout(() => renderInstallBanner("ios"), 1500);
+        });
+    }
+
+    window.addEventListener("appinstalled", () => {
+        const bar = document.getElementById("siwesPwaInstallBanner");
+        if (bar) bar.remove();
+    });
+})();
