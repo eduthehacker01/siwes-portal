@@ -1133,16 +1133,39 @@
                 );
                 const newLog = { ...pendingReportPayload.data, evidence_photo_url: photoUrl };
 
+                const existingDailyIdx = store.daily_logs.findIndex(
+                    l => l.matric_number === currentStudent.matric_number && l.log_date === newLog.log_date
+                );
+
                 if (supabaseClient) {
                     try {
-                        const { error } = await supabaseClient.from("daily_logs").insert([newLog]);
-                        if (error) console.warn("Supabase daily_logs insert note:", error.message);
+                        if (existingDailyIdx !== -1) {
+                            const { error } = await supabaseClient
+                                .from("daily_logs")
+                                .update({
+                                    work_description: newLog.work_description,
+                                    tools_used: newLog.tools_used,
+                                    hours_worked: newLog.hours_worked,
+                                    evidence_photo_url: newLog.evidence_photo_url,
+                                    status: "Pending",
+                                    supervisor_feedback: ""
+                                })
+                                .match({ matric_number: currentStudent.matric_number, log_date: newLog.log_date });
+                            if (error) console.warn("Supabase daily_logs update note:", error.message);
+                        } else {
+                            const { error } = await supabaseClient.from("daily_logs").insert([newLog]);
+                            if (error) console.warn("Supabase daily_logs insert note:", error.message);
+                        }
                     } catch (e) {
-                        console.warn("Supabase daily_logs insert note:", e.message);
+                        console.warn("Supabase daily_logs save note:", e.message);
                     }
                 }
 
-                store.daily_logs.unshift({ id: store.daily_logs.length + 1, ...newLog });
+                if (existingDailyIdx !== -1) {
+                    store.daily_logs[existingDailyIdx] = { ...store.daily_logs[existingDailyIdx], ...newLog, status: "Pending", supervisor_feedback: "" };
+                } else {
+                    store.daily_logs.unshift({ id: store.daily_logs.length + 1, ...newLog });
+                }
                 saveLocalStore(store);
 
                 document.getElementById("logToolsInput").value = "";
@@ -1154,7 +1177,12 @@
                     currentStudent.matric_number,
                     `weekly_wk${pendingReportPayload.data.week_number}`
                 );
-                const newWeekly = { ...pendingReportPayload.data, supervisor_logbook_photo_url: photoUrl };
+                const newWeekly = {
+                    ...pendingReportPayload.data,
+                    supervisor_logbook_photo_url: photoUrl,
+                    status: "Pending",
+                    supervisor_feedback: ""
+                };
 
                 if (supabaseClient) {
                     try {
@@ -1182,6 +1210,32 @@
             retakeBtn.disabled = false;
             closeReportCameraModal();
             renderStudentDataLists();
+        }
+
+        function prefillResubmitDaily(logDate) {
+            const store = getLocalStore();
+            const rec = (store.daily_logs || []).find(
+                l => l.matric_number === currentStudent.matric_number && l.log_date === logDate
+            );
+            if (!rec) return;
+            document.getElementById("logDateInput").value = rec.log_date;
+            document.getElementById("logHoursInput").value = rec.hours_worked;
+            document.getElementById("logToolsInput").value = rec.tools_used || "";
+            document.getElementById("logDescInput").value = rec.work_description || "";
+            document.getElementById("dailyLogForm").scrollIntoView({ behavior: "smooth", block: "start" });
+            showToast("Edit your report details, then snap a fresh photo to resubmit.", "info");
+        }
+
+        function prefillResubmitWeekly(weekNumber) {
+            const store = getLocalStore();
+            const rec = (store.weekly_reports || []).find(
+                w => w.matric_number === currentStudent.matric_number && Number(w.week_number) === Number(weekNumber)
+            );
+            if (!rec) return;
+            document.getElementById("weekNumberSelect").value = rec.week_number;
+            document.getElementById("weeklySummaryInput").value = rec.summary || "";
+            document.getElementById("weeklyReportForm").scrollIntoView({ behavior: "smooth", block: "start" });
+            showToast(`Edit Week ${weekNumber} summary, then snap a clearer supervisor logbook photo to resubmit.`, "info");
         }
 
         function renderStudentDataLists() {
@@ -1294,22 +1348,31 @@
             } else {
                 myLogs.forEach(l => {
                     const isVer = l.status === "Verified" || l.status === "Approved";
-                    const stBadge = isVer ? "badge-success" : "badge-warning";
+                    const isRej = l.status === "Rejected";
+                    const stBadge = isVer ? "badge-success" : (isRej ? "badge-danger" : "badge-warning");
                     const item = document.createElement("div");
                     item.style.padding = "0.9rem 1rem";
                     item.style.borderRadius = "10px";
                     item.style.background = "#0B1221";
-                    item.style.border = "1px solid var(--border-color)";
+                    item.style.border = isRej ? "1px solid rgba(239, 68, 68, 0.55)" : "1px solid var(--border-color)";
+                    const rejBanner = isRej
+                        ? `<div style="margin-top:0.6rem; padding:0.65rem 0.75rem; border-radius:8px; background:rgba(239,68,68,0.12); border:1px solid rgba(239,68,68,0.35);">
+                               <div style="font-size:0.78rem; color:#FCA5A5; font-weight:700; margin-bottom:2px;">HOD / Admin Feedback:</div>
+                               <div style="font-size:0.82rem; color:#FFFFFF; margin-bottom:0.5rem;">${l.supervisor_feedback || "Please review and resubmit this report."}</div>
+                               <button type="button" class="btn btn-outline btn-sm" onclick="prefillResubmitDaily('${l.log_date}')">Fix &amp; Resubmit Daily Report</button>
+                           </div>`
+                        : "";
                     item.innerHTML = `
                         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.4rem;">
                             <strong style="font-size:0.88rem; color:#FFFFFF;">${l.log_date} (${l.hours_worked} hrs)</strong>
-                            <span class="badge ${stBadge}">${isVer ? "Verified" : l.status}</span>
+                            <span class="badge ${stBadge}">${isVer ? "Verified" : (isRej ? "Rejected" : l.status)}</span>
                         </div>
                         <p style="font-size:0.84rem; color:var(--text-secondary); margin-bottom:0.35rem;">${l.work_description}</p>
                         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
                             <div style="font-size:0.75rem; color:var(--accent-cyan);"><strong>Tools:</strong> ${l.tools_used}</div>
                             ${l.evidence_photo_url ? `<a href="${l.evidence_photo_url}" target="_blank" rel="noopener noreferrer" style="font-size:0.74rem; color:#34D399; font-weight:700; text-decoration:underline;">📸 View Work Proof Photo &nearr;</a>` : ""}
                         </div>
+                        ${rejBanner}
                     `;
                     dailyContainer.appendChild(item);
                 });
@@ -1323,19 +1386,28 @@
             } else {
                 myWeeks.sort((a, b) => a.week_number - b.week_number).forEach(w => {
                     const isVer = w.status === "Verified" || w.status === "Approved";
-                    const stBadge = isVer ? "badge-success" : "badge-warning";
+                    const isRej = w.status === "Rejected";
+                    const stBadge = isVer ? "badge-success" : (isRej ? "badge-danger" : "badge-warning");
                     const item = document.createElement("div");
                     item.style.padding = "0.9rem 1rem";
                     item.style.borderRadius = "10px";
                     item.style.background = "#0B1221";
-                    item.style.border = "1px solid var(--border-color)";
+                    item.style.border = isRej ? "1px solid rgba(239, 68, 68, 0.55)" : "1px solid var(--border-color)";
+                    const rejBanner = isRej
+                        ? `<div style="margin-top:0.6rem; padding:0.65rem 0.75rem; border-radius:8px; background:rgba(239,68,68,0.12); border:1px solid rgba(239,68,68,0.35);">
+                               <div style="font-size:0.78rem; color:#FCA5A5; font-weight:700; margin-bottom:2px;">HOD / Admin Feedback:</div>
+                               <div style="font-size:0.82rem; color:#FFFFFF; margin-bottom:0.5rem;">${w.supervisor_feedback || "Please review and resubmit this weekly report."}</div>
+                               <button type="button" class="btn btn-outline btn-sm" onclick="prefillResubmitWeekly(${w.week_number})">Fix &amp; Resubmit Week ${w.week_number}</button>
+                           </div>`
+                        : "";
                     item.innerHTML = `
                         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.4rem;">
                             <strong style="font-size:0.88rem; color:#FFFFFF;">Week ${w.week_number} of 24</strong>
-                            <span class="badge ${stBadge}">${isVer ? "Verified" : w.status}</span>
+                            <span class="badge ${stBadge}">${isVer ? "Verified" : (isRej ? "Rejected" : w.status)}</span>
                         </div>
                         <p style="font-size:0.84rem; color:var(--text-secondary); margin-bottom:${w.supervisor_logbook_photo_url ? "0.45rem" : "0"};">${w.summary}</p>
                         ${w.supervisor_logbook_photo_url ? `<a href="${w.supervisor_logbook_photo_url}" target="_blank" rel="noopener noreferrer" style="font-size:0.74rem; color:#34D399; font-weight:700; text-decoration:underline;">📸 View Supervisor's Logbook Photo &nearr;</a>` : ""}
+                        ${rejBanner}
                     `;
                     weeklyContainer.appendChild(item);
                 });

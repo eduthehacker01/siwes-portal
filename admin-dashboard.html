@@ -788,6 +788,7 @@
                             <option value="ALL">All Statuses</option>
                             <option value="Pending">Pending Only</option>
                             <option value="Verified">Verified Only</option>
+                            <option value="Rejected">Rejected Only</option>
                         </select>
                     </div>
                 </div>
@@ -841,6 +842,7 @@
                             <option value="ALL">All Statuses</option>
                             <option value="Pending">Pending Only</option>
                             <option value="Verified">Verified Only</option>
+                            <option value="Rejected">Rejected Only</option>
                         </select>
                     </div>
                 </div>
@@ -930,6 +932,32 @@
             </div>
         </section>
     </main>
+
+    <!-- REJECT / QUERY REPORT MODAL -->
+    <div class="modal-overlay" id="rejectReportModal">
+        <div class="modal-box" style="max-width:460px;">
+            <div class="modal-top">
+                <h3 id="rejectModalTitle">Query / Reject Report</h3>
+                <button type="button" class="btn btn-white btn-xs" onclick="closeRejectModal()">&times;</button>
+            </div>
+            <div class="modal-body">
+                <p id="rejectModalSub" style="font-size:0.83rem; color:var(--text-secondary); margin-bottom:0.85rem;"></p>
+                <div style="margin-bottom:0.65rem; display:flex; flex-wrap:wrap; gap:0.4rem;">
+                    <button type="button" class="btn btn-white btn-xs" onclick="fillRejectPreset('Supervisor signature not clear — please retake photo.')">Signature not clear</button>
+                    <button type="button" class="btn btn-white btn-xs" onclick="fillRejectPreset('Work proof photo is blurry — please snap a clearer photo and resubmit.')">Blurry photo</button>
+                    <button type="button" class="btn btn-white btn-xs" onclick="fillRejectPreset('Work description is too brief — please add more technical details.')">Too brief</button>
+                </div>
+                <label for="rejectReasonInput" style="display:block; font-size:0.8rem; font-weight:600; color:var(--text-primary); margin-bottom:0.35rem;">
+                    HOD / Admin Reason for Rejection *
+                </label>
+                <textarea id="rejectReasonInput" rows="3" style="width:100%; padding:0.65rem 0.75rem; border:1px solid var(--border-strong); border-radius:6px; font-family:inherit; font-size:0.85rem; color:var(--text-primary); resize:vertical;" placeholder="Enter a clear reason so the student can fix and resubmit..."></textarea>
+                <div style="display:flex; justify-content:flex-end; gap:0.5rem; margin-top:1rem;">
+                    <button type="button" class="btn btn-white" onclick="closeRejectModal()">Cancel</button>
+                    <button type="button" class="btn btn-danger-outline" id="confirmRejectBtn" onclick="confirmRejectReport()">Submit Rejection</button>
+                </div>
+            </div>
+        </div>
+    </div>
 
     <!-- SELFIE VIEWER MODAL -->
     <div class="modal-overlay" id="selfieViewerModal">
@@ -1235,7 +1263,9 @@
                     if (stFilter !== "ALL") {
                         const stLogs = logs.filter(l => (l.matric_number || "").toUpperCase() === s.matric_number.toUpperCase());
                         return stLogs.some(l => {
-                            const norm = (l.status === "Verified" || l.status === "Approved") ? "Verified" : "Pending";
+                            const norm = (l.status === "Verified" || l.status === "Approved")
+                                ? "Verified"
+                                : (l.status === "Rejected" ? "Rejected" : "Pending");
                             return norm === stFilter;
                         });
                     }
@@ -1249,11 +1279,15 @@
 
                 foldersEl.innerHTML = matchingStudents.map(s => {
                     const stLogs = logs.filter(l => (l.matric_number || "").toUpperCase() === s.matric_number.toUpperCase());
-                    const pendingCount = stLogs.filter(l => l.status !== "Verified" && l.status !== "Approved").length;
-                    const pillClass = pendingCount > 0 ? "pill-amber" : (stLogs.length > 0 ? "pill-green" : "pill-neutral");
+                    const rejectedCount = stLogs.filter(l => l.status === "Rejected").length;
+                    const pendingCount = stLogs.filter(l => l.status !== "Verified" && l.status !== "Approved" && l.status !== "Rejected").length;
+                    const pillClass = rejectedCount > 0 ? "pill-red" : (pendingCount > 0 ? "pill-amber" : (stLogs.length > 0 ? "pill-green" : "pill-neutral"));
+                    let detail = " • All Verified";
+                    if (rejectedCount > 0) detail = ` • ${rejectedCount} Rejected`;
+                    else if (pendingCount > 0) detail = ` • ${pendingCount} Pending`;
                     const pillText = stLogs.length === 0
                         ? "0 Daily Logs"
-                        : `${stLogs.length} Log${stLogs.length === 1 ? "" : "s"}${pendingCount > 0 ? ` • ${pendingCount} Pending` : " • All Verified"}`;
+                        : `${stLogs.length} Log${stLogs.length === 1 ? "" : "s"}${detail}`;
                     return buildStudentFolderCardHtml(s, `<span class="status-pill ${pillClass}">${pillText}</span>`, "daily");
                 }).join("");
                 return;
@@ -1271,8 +1305,9 @@
 
             const filtered = logs.filter(l => {
                 if ((l.matric_number || "").toUpperCase() !== selectedDailyFolderMatric.toUpperCase()) return false;
-                const isVer = l.status === "Verified" || l.status === "Approved";
-                const norm = isVer ? "Verified" : "Pending";
+                const norm = (l.status === "Verified" || l.status === "Approved")
+                    ? "Verified"
+                    : (l.status === "Rejected" ? "Rejected" : "Pending");
                 const hay = `${activeName} ${l.matric_number} ${l.work_description} ${l.tools_used} ${l.log_date}`.toLowerCase();
                 return (stFilter === "ALL" || norm === stFilter) && (!q || hay.includes(q));
             });
@@ -1288,6 +1323,12 @@
             filtered.forEach(l => {
                 const safeName = activeName.replace(/'/g, "\\'");
                 const isVer = l.status === "Verified" || l.status === "Approved";
+                const isRej = l.status === "Rejected";
+                const statusPillClass = isVer ? "pill-green" : (isRej ? "pill-red" : "pill-amber");
+                const statusLabel = isVer ? "Verified" : (isRej ? "Rejected" : "Pending");
+                const feedbackNote = isRej && l.supervisor_feedback
+                    ? `<div style="margin-top:4px; font-size:0.75rem; color:#B91C1C; background:#FEF2F2; border:1px solid #FECACA; border-radius:4px; padding:4px 7px;"><strong>HOD Remark:</strong> ${l.supervisor_feedback}</div>`
+                    : "";
                 const proofCell = l.evidence_photo_url
                     ? `<img src="${l.evidence_photo_url}" class="selfie-mini" title="Inspect Daily Work Proof" onclick="viewSelfieModal('${l.evidence_photo_url}', 'Daily Work Proof — ${safeName}', '${l.matric_number} | ${l.log_date} (${l.hours_worked} hrs)')">`
                     : `<span style="font-size:0.75rem; color:var(--text-muted);">No photo</span>`;
@@ -1298,15 +1339,18 @@
                         <strong>${activeName}</strong>
                         <div style="font-size:0.74rem; font-family:monospace; color:var(--text-muted);">${l.matric_number}</div>
                     </td>
-                    <td style="max-width:320px;">${l.work_description}</td>
+                    <td style="max-width:320px;">${l.work_description}${feedbackNote}</td>
                     <td style="color:var(--green-primary); font-weight:500;">${l.tools_used}</td>
                     <td>${l.hours_worked} hrs</td>
                     <td>${proofCell}</td>
-                    <td><span class="status-pill ${isVer ? 'pill-green' : 'pill-amber'}">${isVer ? 'Verified' : 'Pending'}</span></td>
-                    <td>
+                    <td><span class="status-pill ${statusPillClass}">${statusLabel}</span></td>
+                    <td style="white-space:nowrap;">
                         ${isVer
                             ? `<span style="font-size:0.78rem; color:var(--green-text); font-weight:600;">Verified</span>`
-                            : `<button type="button" class="btn btn-green btn-xs" onclick="verifyDailyLog('${l.matric_number}', '${l.log_date}')">Verify</button>`
+                            : `<div style="display:flex; gap:0.35rem; flex-wrap:nowrap;">
+                                   <button type="button" class="btn btn-green btn-xs" onclick="verifyDailyLog('${l.matric_number}', '${l.log_date}')">Verify</button>
+                                   <button type="button" class="btn btn-danger-outline btn-xs" onclick="openRejectModal('daily', '${l.matric_number}', '${l.log_date}', '${safeName}')">Reject</button>
+                               </div>`
                         }
                     </td>
                 `;
@@ -1340,7 +1384,9 @@
                     if (stFilter !== "ALL") {
                         const stWeeks = reports.filter(w => (w.matric_number || "").toUpperCase() === s.matric_number.toUpperCase());
                         return stWeeks.some(w => {
-                            const norm = (w.status === "Verified" || w.status === "Approved") ? "Verified" : "Pending";
+                            const norm = (w.status === "Verified" || w.status === "Approved")
+                                ? "Verified"
+                                : (w.status === "Rejected" ? "Rejected" : "Pending");
                             return norm === stFilter;
                         });
                     }
@@ -1354,11 +1400,15 @@
 
                 foldersEl.innerHTML = matchingStudents.map(s => {
                     const stWeeks = reports.filter(w => (w.matric_number || "").toUpperCase() === s.matric_number.toUpperCase());
-                    const pendingCount = stWeeks.filter(w => w.status !== "Verified" && w.status !== "Approved").length;
-                    const pillClass = pendingCount > 0 ? "pill-amber" : (stWeeks.length > 0 ? "pill-green" : "pill-neutral");
+                    const rejectedCount = stWeeks.filter(w => w.status === "Rejected").length;
+                    const pendingCount = stWeeks.filter(w => w.status !== "Verified" && w.status !== "Approved" && w.status !== "Rejected").length;
+                    const pillClass = rejectedCount > 0 ? "pill-red" : (pendingCount > 0 ? "pill-amber" : (stWeeks.length > 0 ? "pill-green" : "pill-neutral"));
+                    let detail = " • All Verified";
+                    if (rejectedCount > 0) detail = ` • ${rejectedCount} Rejected`;
+                    else if (pendingCount > 0) detail = ` • ${pendingCount} Pending`;
                     const pillText = stWeeks.length === 0
                         ? "0 Weekly Reports"
-                        : `${stWeeks.length} Week${stWeeks.length === 1 ? "" : "s"}${pendingCount > 0 ? ` • ${pendingCount} Pending` : " • All Verified"}`;
+                        : `${stWeeks.length} Week${stWeeks.length === 1 ? "" : "s"}${detail}`;
                     return buildStudentFolderCardHtml(s, `<span class="status-pill ${pillClass}">${pillText}</span>`, "weekly");
                 }).join("");
                 return;
@@ -1376,8 +1426,9 @@
 
             const filtered = reports.filter(w => {
                 if ((w.matric_number || "").toUpperCase() !== selectedWeeklyFolderMatric.toUpperCase()) return false;
-                const isVer = w.status === "Verified" || w.status === "Approved";
-                const norm = isVer ? "Verified" : "Pending";
+                const norm = (w.status === "Verified" || w.status === "Approved")
+                    ? "Verified"
+                    : (w.status === "Rejected" ? "Rejected" : "Pending");
                 const hay = `${activeName} ${w.matric_number} week ${w.week_number} ${w.summary}`.toLowerCase();
                 return (stFilter === "ALL" || norm === stFilter) && (!q || hay.includes(q));
             }).sort((a, b) => Number(a.week_number) - Number(b.week_number));
@@ -1393,6 +1444,12 @@
             filtered.forEach(w => {
                 const safeName = activeName.replace(/'/g, "\\'");
                 const isVer = w.status === "Verified" || w.status === "Approved";
+                const isRej = w.status === "Rejected";
+                const statusPillClass = isVer ? "pill-green" : (isRej ? "pill-red" : "pill-amber");
+                const statusLabel = isVer ? "Verified" : (isRej ? "Rejected" : "Pending");
+                const feedbackNote = isRej && w.supervisor_feedback
+                    ? `<div style="margin-top:4px; font-size:0.75rem; color:#B91C1C; background:#FEF2F2; border:1px solid #FECACA; border-radius:4px; padding:4px 7px;"><strong>HOD Remark:</strong> ${w.supervisor_feedback}</div>`
+                    : "";
                 const logbookCell = w.supervisor_logbook_photo_url
                     ? `<img src="${w.supervisor_logbook_photo_url}" class="selfie-mini" title="Inspect Supervisor Logbook Comment" onclick="viewSelfieModal('${w.supervisor_logbook_photo_url}', 'Week ${w.week_number} Supervisor Logbook — ${safeName}', '${w.matric_number} | Industrial Supervisor Signed Comment')">`
                     : `<span style="font-size:0.75rem; color:var(--text-muted);">No photo</span>`;
@@ -1403,13 +1460,16 @@
                         <strong>${activeName}</strong>
                         <div style="font-size:0.74rem; font-family:monospace; color:var(--text-muted);">${w.matric_number}</div>
                     </td>
-                    <td style="max-width:420px;">${w.summary}</td>
+                    <td style="max-width:420px;">${w.summary}${feedbackNote}</td>
                     <td>${logbookCell}</td>
-                    <td><span class="status-pill ${isVer ? 'pill-green' : 'pill-amber'}">${isVer ? 'Verified' : 'Pending'}</span></td>
-                    <td>
+                    <td><span class="status-pill ${statusPillClass}">${statusLabel}</span></td>
+                    <td style="white-space:nowrap;">
                         ${isVer
                             ? `<span style="font-size:0.78rem; color:var(--green-text); font-weight:600;">Verified</span>`
-                            : `<button type="button" class="btn btn-green btn-xs" onclick="verifyWeeklyReport('${w.matric_number}', ${w.week_number})">Verify</button>`
+                            : `<div style="display:flex; gap:0.35rem; flex-wrap:nowrap;">
+                                   <button type="button" class="btn btn-green btn-xs" onclick="verifyWeeklyReport('${w.matric_number}', ${w.week_number})">Verify</button>
+                                   <button type="button" class="btn btn-danger-outline btn-xs" onclick="openRejectModal('weekly', '${w.matric_number}', '${w.week_number}', '${safeName}')">Reject</button>
+                               </div>`
                         }
                     </td>
                 `;
@@ -1586,13 +1646,14 @@
             const item = store.weekly_reports.find(w => w.matric_number === matricNumber && Number(w.week_number) === Number(weekNumber));
             if (item) {
                 item.status = "Verified";
+                item.supervisor_feedback = "Verified by Department Admin";
                 saveLocalStore(store);
             }
             if (supabaseClient) {
                 try {
                     await supabaseClient
                         .from("weekly_reports")
-                        .update({ status: "Verified" })
+                        .update({ status: "Verified", supervisor_feedback: "Verified by Department Admin" })
                         .match({ matric_number: matricNumber, week_number: weekNumber });
                 } catch (e) {
                     console.warn("Supabase verify weekly note:", e.message);
@@ -1600,6 +1661,100 @@
             }
             renderAll();
             showToast(`Week ${weekNumber} report verified for ${matricNumber}.`, "success");
+        }
+
+        // Query / Reject Report with HOD Comment
+        let pendingRejectTarget = null; // { type: 'daily' | 'weekly', matric, refKey }
+
+        function openRejectModal(type, matricNumber, refKey, studentName) {
+            pendingRejectTarget = { type, matric: matricNumber, refKey };
+            const titleEl = document.getElementById("rejectModalTitle");
+            const subEl = document.getElementById("rejectModalSub");
+            const inputEl = document.getElementById("rejectReasonInput");
+
+            if (type === "daily") {
+                titleEl.textContent = "Query / Reject Daily Report";
+                subEl.innerHTML = `Student: <strong>${studentName}</strong> (${matricNumber}) &middot; Date: <strong>${refKey}</strong>`;
+            } else {
+                titleEl.textContent = "Query / Reject Weekly Report";
+                subEl.innerHTML = `Student: <strong>${studentName}</strong> (${matricNumber}) &middot; <strong>Week ${refKey}</strong>`;
+            }
+            inputEl.value = "";
+            document.getElementById("rejectReportModal").classList.add("show");
+            setTimeout(() => inputEl.focus(), 60);
+        }
+
+        function fillRejectPreset(text) {
+            const inputEl = document.getElementById("rejectReasonInput");
+            if (inputEl) {
+                inputEl.value = text;
+                inputEl.focus();
+            }
+        }
+
+        function closeRejectModal() {
+            pendingRejectTarget = null;
+            document.getElementById("rejectReportModal").classList.remove("show");
+        }
+
+        async function confirmRejectReport() {
+            if (!pendingRejectTarget) return;
+            const reason = (document.getElementById("rejectReasonInput")?.value || "").trim();
+            if (!reason) {
+                showToast("Please enter a short reason for rejecting this report.", "warning");
+                return;
+            }
+
+            const btn = document.getElementById("confirmRejectBtn");
+            btn.disabled = true;
+            btn.textContent = "Saving...";
+
+            const { type, matric, refKey } = pendingRejectTarget;
+            const store = getLocalStore();
+
+            if (type === "daily") {
+                const item = store.daily_logs.find(l => l.matric_number === matric && l.log_date === refKey);
+                if (item) {
+                    item.status = "Rejected";
+                    item.supervisor_feedback = reason;
+                    saveLocalStore(store);
+                }
+                if (supabaseClient) {
+                    try {
+                        await supabaseClient
+                            .from("daily_logs")
+                            .update({ status: "Rejected", supervisor_feedback: reason })
+                            .match({ matric_number: matric, log_date: refKey });
+                    } catch (e) {
+                        console.warn("Supabase reject daily note:", e.message);
+                    }
+                }
+                showToast(`Daily report (${refKey}) rejected with comment.`, "warning");
+            } else {
+                const wkNum = Number(refKey);
+                const item = store.weekly_reports.find(w => w.matric_number === matric && Number(w.week_number) === wkNum);
+                if (item) {
+                    item.status = "Rejected";
+                    item.supervisor_feedback = reason;
+                    saveLocalStore(store);
+                }
+                if (supabaseClient) {
+                    try {
+                        await supabaseClient
+                            .from("weekly_reports")
+                            .update({ status: "Rejected", supervisor_feedback: reason })
+                            .match({ matric_number: matric, week_number: wkNum });
+                    } catch (e) {
+                        console.warn("Supabase reject weekly note:", e.message);
+                    }
+                }
+                showToast(`Week ${wkNum} report rejected with comment.`, "warning");
+            }
+
+            btn.disabled = false;
+            btn.textContent = "Submit Rejection";
+            closeRejectModal();
+            renderAll();
         }
 
         // Delete Intern

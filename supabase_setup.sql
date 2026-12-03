@@ -69,7 +69,8 @@ CREATE TABLE public.weekly_reports (
     week_number INTEGER NOT NULL CHECK (week_number BETWEEN 1 AND 24),
     summary TEXT NOT NULL,
     supervisor_logbook_photo_url TEXT,
-    status TEXT NOT NULL DEFAULT 'Submitted' CHECK (status IN ('Pending', 'Submitted', 'Verified', 'Approved')),
+    status TEXT NOT NULL DEFAULT 'Submitted' CHECK (status IN ('Pending', 'Submitted', 'Verified', 'Approved', 'Rejected')),
+    supervisor_feedback TEXT DEFAULT '',
     created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL,
     UNIQUE(matric_number, week_number)
 );
